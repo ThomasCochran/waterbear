@@ -57,6 +57,7 @@ app_field() {  # app_field ID N  (1=id 2=section 3=label 4=packages 5=flags)
 declare -A APP_INSTALLED=()
 _app_main() {  # _app_main ID PACKAGES — the package(s) that show an app is installed, "/"-separated alternatives as words
     [[ "$1" == steam ]] && { echo steam; return; }
+    [[ "$1" == powertools ]] && { echo eza; return; }   # not fzf: Waterbear's own menus install that one
     local m="${2%% *}"; echo "${m//\// }"
 }
 apps_detect() {
@@ -172,14 +173,21 @@ remove_app() {
     step "Removing $(app_field "$id" 3)"
     if [[ "$id" == steam ]]; then
         warn "Steam stays installed (removing GPU drivers automatically isn't safe). Use: sudo pacman -Rns steam"
+        del_app "$id"; return 0
     elif [[ -n "$pkgs" ]]; then
         # Remove the app itself; shared helpers (git, gcc, ripgrep...) stay installed.
         # The power tools pack is all standalone tools, so those all go.
-        local p targets
-        if [[ "$id" == powertools ]]; then targets="$pkgs"; else targets="${pkgs%% *}"; fi
+        # The power tools pack: its standalone tools go; fzf, ripgrep and fd stay (Waterbear's menus and Neovim use them).
+        local p targets failed=()
+        if [[ "$id" == powertools ]]; then targets="bat eza zoxide"; else targets="${pkgs%% *}"; fi
         for p in ${targets//\// }; do
-            pacman -Q "$p" > /dev/null 2>&1 && { sudo pacman -Rns --noconfirm "$p" 2>/dev/null || sudo pacman -R --noconfirm "$p" || true; }
+            pacman -Q "$p" > /dev/null 2>&1 || continue
+            sudo pacman -Rns --noconfirm "$p" 2> /dev/null || sudo pacman -R --noconfirm "$p" || failed+=("$p")
         done
+        if (( ${#failed[@]} )); then
+            warn "Couldn't remove ${failed[*]}: something else you have installed needs it (pacman's message is above). It stays."
+            return 1
+        fi
     fi
     [[ "$id" == localsend ]] && fw_apply_quiet
     if declare -F "app_unhook_$id" > /dev/null; then "app_unhook_$id" || true; fi
@@ -195,7 +203,7 @@ apps_sync() {  # apps_sync "new selection"
     for id in $APPS; do [[ " $want " == *" $id "* ]] || removed+=("$id"); done
     if [[ ${#removed[@]} -gt 0 ]]; then
         if ui_confirm "Remove these unticked apps? ${removed[*]}" n; then
-            for id in "${removed[@]}"; do remove_app "$id"; done
+            for id in "${removed[@]}"; do remove_app "$id" || true; done
         else
             for id in "${removed[@]}"; do del_app "$id"; done   # just stop tracking them
         fi
@@ -235,7 +243,9 @@ app_hook_localsend() {
 app_hook_duckduckgo() {
     webapp_write DuckDuckGo "https://duckduckgo.com" duckduckgo
     SEARCH=duckduckgo
-    info "DuckDuckGo is in your app launcher, and Super+S now searches DuckDuckGo."
+    local k; k=$(key_hint search)
+    if [[ -n "$k" ]]; then info "DuckDuckGo is in your app launcher, and $k now searches DuckDuckGo."
+    else info "DuckDuckGo is in your app launcher. (The web search shortcut is part of the Waterbear keybind set.)"; fi
     info "In your browser: Settings → Search → Default search engine → DuckDuckGo."
 }
 app_unhook_duckduckgo() {
@@ -248,7 +258,7 @@ app_hook_rust() {
 }
 
 app_hook_steam() {
-    "$WB_HOME/bin/steam-setup.sh" $($INTERACTIVE || echo --yes)
+    "$WB_HOME/bin/waterbear-steam-setup" $($INTERACTIVE || echo --yes)
 }
 
 # ---------------------------------------------------------------------------
@@ -324,12 +334,13 @@ webapp_write() {  # webapp_write NAME URL SLUG — the launcher entry for a web 
     [[ -f "/usr/share/icons/Papirus/64x64/apps/$slug.svg" ]] && icon="$slug"
     f="$WEBAPP_DIR/waterbear-webapp-$slug.desktop"
     mkdir -p "$WEBAPP_DIR"
+    local exec_url="${url//%/%%}"   # in a launcher's Exec line a single % starts a field code
     cat > "$f" << DESKTOP
 [Desktop Entry]
 Type=Application
 Name=$name
 Comment=Web app: $url (added in Waterbear → Install → Web apps)
-Exec=waterbear webapp-open "$url"
+Exec=waterbear webapp-open "$exec_url"
 Icon=$icon
 Categories=Network;WebBrowser;
 X-Waterbear-URL=$url
@@ -344,6 +355,9 @@ webapp_add() {
     [[ "$url" =~ ^https?://[^[:space:]]+\.[^[:space:]]+$ ]] || { warn "'$url' doesn't look like a web address (https://...)."; ui_pause; return 0; }
     slug=$(tr '[:upper:]' '[:lower:]' <<< "$name" | tr -cs 'a-z0-9' '-' | sed 's/^-//; s/-$//')
     [[ -n "$slug" ]] || slug="app$RANDOM"
+    if [[ -f "$WEBAPP_DIR/waterbear-webapp-$slug.desktop" ]]; then
+        ui_confirm "You already have a web app called $name. Replace it?" n || return 0
+    fi
     webapp_write "$name" "$url" "$slug"
     ok "Added $name. It's in your app launcher now."
     local b found=""

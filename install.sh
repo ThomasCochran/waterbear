@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # install.sh — install the waterbear tool from a clone of the repo.
+# License: GPL-3.0-only (see the LICENSE file)
 #   git clone https://github.com/ThomasCochran/waterbear && cd waterbear && ./install.sh
 #
 # This only installs Waterbear itself (plus gum, git and fzf, which its menus use) and the

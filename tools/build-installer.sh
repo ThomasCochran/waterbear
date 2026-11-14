@@ -9,6 +9,7 @@ mkdir -p "$ROOT/dist"
 cat << 'HEADER'
 #!/usr/bin/env bash
 # Installer.sh — Waterbear, an Arch + Hyprland setup. https://github.com/ThomasCochran/waterbear
+# License: GPL-3.0-only (the LICENSE file is inside, and in the repository)
 # One file with everything inside. Run it on Arch as your normal user:
 #   chmod +x Installer.sh && ./Installer.sh            (installs the waterbear tool; then run: waterbear)
 #   ./Installer.sh --desktop --yes                     (also installs the desktop with the defaults)

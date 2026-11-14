@@ -1,4 +1,4 @@
-// ~/.config/waybar/config.jsonc — Waterbear "islands" bar (Super+W shows/hides it)
+// ~/.config/waybar/config.jsonc — Waterbear "islands" bar (show / hide it: see your shortcut list)
 {
   "layer": "top",
   "position": "top",
@@ -40,12 +40,12 @@
     ]
   },
   "custom/cpumini": {
-    "exec": "~/.local/bin/waybar-sys.sh cpu-mini",
+    "exec": "~/.local/bin/waterbear-bar-stats cpu-mini",
     "return-type": "json",
     "interval": 3
   },
   "custom/gpumini": {
-    "exec": "~/.local/bin/waybar-sys.sh gpu-mini",
+    "exec": "~/.local/bin/waterbear-bar-stats gpu-mini",
     "return-type": "json",
     "interval": 5
   },

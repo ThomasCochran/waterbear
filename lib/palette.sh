@@ -131,12 +131,28 @@ palette_preview() {  # palette_preview "PALETTE"
 }
 
 theme_write() {  # theme_write NAME "PALETTE" DESC
+    local c n=0
+    for c in $2; do
+        [[ "$c" =~ ^[0-9a-fA-F]{6}$ ]] || { warn "'$c' isn't a color, so the theme wasn't saved."; return 1; }
+        n=$((n + 1))
+    done
+    (( n == 21 )) || { warn "A theme needs 21 colors (this one has $n), so it wasn't saved."; return 1; }
     mkdir -p "$WB_USER_SCHEMES"
     {
         echo "# $1 — made in Waterbear ($(date +%F))"
-        echo "DESC=\"${3//\"/}\""
-        echo "PALETTE=\"$2\""
+        # %q: theme files are read as shell, and the description can hold a picture's file name.
+        # Written this way, nothing in it can ever run as a command.
+        printf 'DESC=%q\n' "$3"
+        printf 'PALETTE=%q\n' "$2"
     } > "$WB_USER_SCHEMES/$1"
+}
+
+theme_rename() {  # theme_rename OLD NEW — one of your themes under a new name (drops the "not saved yet" note)
+    local d p
+    d=$(scheme_desc "$1")
+    p=$( PALETTE=""; . "$WB_USER_SCHEMES/$1"; echo "$PALETTE" )
+    theme_write "$2" "$p" "${d% (not saved yet)}" || return 1
+    [[ "$1" == "$2" ]] || rm -f "$WB_USER_SCHEMES/$1"
 }
 
 theme_name_ask() {  # asks for a new theme name; prints it
@@ -155,25 +171,25 @@ theme_name_ask() {  # asks for a new theme name; prints it
 
 # Shows a made palette and asks what to do. "Just try it" saves it as the temporary theme "custom".
 # Returns 0 when a theme was applied, 1 when cancelled, 2 = make it again.
-theme_offer() {  # theme_offer "PALETTE" DESC [SUGGESTED_NAME]
+theme_offer() {  # theme_offer "PALETTE" DESC [SUGGESTED_NAME] [AGAIN_LABEL]  (no label = no "make it again" choice)
     local pal="$1" desc="$2" p name c
     while true; do
         ui_title "New theme"
         palette_preview "$pal"
-        c=$(ui_pick "Use these colors?" save \
-            "Save to my themes (pick a name)::save" \
-            "Just try it (not saved; save it later from Theme)::try" \
-            "Swap the two accent colors::swap" \
-            "Make it again::again" \
-            "Cancel::cancel") || return 1
+        local opts=("Save to my themes (pick a name)::save"
+                    "Just try it (not saved; save it later from Theme)::try"
+                    "Swap the two accent colors::swap")
+        [[ -n "${4:-}" ]] && opts+=("$4::again")
+        opts+=("Cancel::cancel")
+        c=$(ui_pick "Use these colors?" save "${opts[@]}") || return 1
         case "$c" in
             swap)  read -ra p <<< "$pal"; local t="${p[2]}"; p[2]="${p[3]}"; p[3]="$t"; pal="${p[*]}" ;;
             again) return 2 ;;
             cancel) return 1 ;;
-            try)   theme_write custom "$pal" "$desc (not saved yet)"
+            try)   theme_write custom "$pal" "$desc (not saved yet)" || return 1
                    SCHEME=custom; ACCENT=""; return 0 ;;
             save)  name=$(theme_name_ask "${3:-}") || continue
-                   theme_write "$name" "$pal" "$desc"
+                   theme_write "$name" "$pal" "$desc" || return 1
                    SCHEME="$name"; ACCENT=""; return 0 ;;
         esac
     done
@@ -222,11 +238,11 @@ theme_from_picture() {
     name=$(basename "${img%.*}" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9_-')
     while true; do
         pal=$(palette_derive "$mode" <<< "$colors")
-        rc=0; theme_offer "$pal" "made from $(basename "$img")" "$name" || rc=$?
+        local other=light; [[ "$mode" == light ]] && other=dark
+        rc=0; theme_offer "$pal" "made from $(basename "$img")" "$name" "Make a $other version instead" || rc=$?
         case $rc in
             0) break ;;
-            2) [[ "$mode" == dark ]] && mode=light || mode=dark   # "make it again" flips light/dark
-               info "Making a $mode version..." ;;
+            2) mode="$other" ;;   # the light / dark version instead
             *) return 1 ;;
         esac
     done
@@ -285,8 +301,7 @@ themes_manage() {
         case "$act" in
             rename) local n; n=$(theme_name_ask "$t") || continue
                     [[ "$n" == "$t" ]] && continue
-                    mv "$WB_USER_SCHEMES/$t" "$WB_USER_SCHEMES/$n"
-                    sed -i 's/ (not saved yet)"$/"/' "$WB_USER_SCHEMES/$n"
+                    theme_rename "$t" "$n" || { ui_pause; continue; }
                     [[ "$SCHEME" == "$t" ]] && { SCHEME="$n"; state_save; }
                     ok "Saved as $n." ; ui_pause ;;
             edit)   local old="$SCHEME"; SCHEME="$t"; scheme_load "$t"

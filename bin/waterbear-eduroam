@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# eduroam-setup.sh — connect to eduroam (campus Wi-Fi) with NetworkManager.
+# waterbear-eduroam — connect to eduroam (campus Wi-Fi) with NetworkManager.
 #
-#   ./eduroam-setup.sh            set up (or redo) eduroam: asks for your username and password
-#   ./eduroam-setup.sh --status   show whether you're connected
-#   ./eduroam-setup.sh --remove   delete the saved eduroam connection
+#   ./waterbear-eduroam            set up (or redo) eduroam: asks for your username and password
+#   ./waterbear-eduroam --status   show whether you're connected
+#   ./waterbear-eduroam --remove   delete the saved eduroam connection
 #
 # Uses the usual eduroam settings (WPA2-Enterprise, PEAP + MSCHAPv2). The password is saved
 # root-only in /etc/NetworkManager/system-connections, so it reconnects by itself on campus.

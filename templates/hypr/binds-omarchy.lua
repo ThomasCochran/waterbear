@@ -33,10 +33,10 @@ hl.bind(key("CTRL + T"),             hl.dsp.exec_cmd(tui("btop")))              
 ----------------
 hl.bind(key("space"),                hl.dsp.exec_cmd("pkill -x rofi || rofi -show drun"))   -- launch apps
 hl.bind(key("CTRL + E"),             hl.dsp.exec_cmd("pkill -x rofi || rofi -modi emoji -show emoji"))
-hl.bind(key("CTRL + V"),             hl.dsp.exec_cmd(bin .. "clipboard.sh"))            -- clipboard history
+hl.bind(key("CTRL + V"),             hl.dsp.exec_cmd(bin .. "waterbear-clipboard"))            -- clipboard history
 hl.bind(key("K"),                    hl.dsp.exec_cmd("kitty --class keyhelp -e waterbear shortcuts"))
-hl.bind(key("Escape"),               hl.dsp.exec_cmd(bin .. "powermenu.sh"))            -- system menu
-hl.bind("XF86PowerOff",              hl.dsp.exec_cmd(bin .. "powermenu.sh"), { locked = true })
+hl.bind(key("Escape"),               hl.dsp.exec_cmd(bin .. "waterbear-powermenu"))            -- system menu
+hl.bind("XF86PowerOff",              hl.dsp.exec_cmd(bin .. "waterbear-powermenu"), { locked = true })
 hl.bind(key("CTRL + space"),         hl.dsp.exec_cmd(menu .. " background"))            -- background menu
 hl.bind(key("SHIFT + CTRL + space"), hl.dsp.exec_cmd(menu .. " theme"))                 -- theme menu
 hl.bind(key("SHIFT + space"),        hl.dsp.exec_cmd("pkill -SIGUSR1 -x waybar || " .. bin .. "waterbear-bar"))  -- toggle top bar
@@ -49,7 +49,7 @@ hl.bind(key("SHIFT + comma"),        hl.dsp.exec_cmd("swaync-client --close-all"
 hl.bind(key("CTRL + comma"),         hl.dsp.exec_cmd("swaync-client --toggle-dnd"))     -- silence
 hl.bind(key("CTRL + N"),             hl.dsp.exec_cmd("pkill -x hyprsunset || hyprsunset -t 4500"))  -- night light
 hl.bind(key("CTRL + ALT + T"),       hl.dsp.exec_cmd([[notify-send -u low "$(date +'%A %H:%M · %d %B %Y · Week %V')"]]))
-hl.bind(key("CTRL + ALT + B"),       hl.dsp.exec_cmd(bin .. "status.sh"))               -- battery / wifi / volume
+hl.bind(key("CTRL + ALT + B"),       hl.dsp.exec_cmd(bin .. "waterbear-status"))               -- battery / wifi / volume
 
 -----------------
 ---- WINDOWS ----
@@ -110,10 +110,10 @@ hl.bind(key("ALT + S"),   hl.dsp.window.move({ workspace = "special:scratchpad",
 ---------------------
 ---- SCREENSHOTS ----
 ---------------------
-hl.bind("Print",              hl.dsp.exec_cmd(bin .. "screenshot.sh area"))
-hl.bind("SHIFT + Print",      hl.dsp.exec_cmd(bin .. "screenshot.sh full"))
-hl.bind("ALT + Print",        hl.dsp.exec_cmd(bin .. "screenshot.sh window"))
-hl.bind(key("Print"),         hl.dsp.exec_cmd(bin .. "screenshot.sh edit"))      -- area → swappy
+hl.bind("Print",              hl.dsp.exec_cmd(bin .. "waterbear-screenshot area"))
+hl.bind("SHIFT + Print",      hl.dsp.exec_cmd(bin .. "waterbear-screenshot full"))
+hl.bind("ALT + Print",        hl.dsp.exec_cmd(bin .. "waterbear-screenshot window"))
+hl.bind(key("Print"),         hl.dsp.exec_cmd(bin .. "waterbear-screenshot edit"))      -- area → swappy
 
 ----------------
 ---- SYSTEM ----

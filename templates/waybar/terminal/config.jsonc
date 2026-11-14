@@ -1,4 +1,4 @@
-// ~/.config/waybar/config.jsonc — Waterbear "terminal" bar (Super+W shows/hides it)
+// ~/.config/waybar/config.jsonc — Waterbear "terminal" bar (show / hide it: see your shortcut list)
 {
   "layer": "top",
   "position": "top",
@@ -28,12 +28,12 @@
     }
   },
   "custom/cpumeter": {
-    "exec": "~/.local/bin/waybar-sys.sh cpu-meter",
+    "exec": "~/.local/bin/waterbear-bar-stats cpu-meter",
     "return-type": "json",
     "interval": 3
   },
   "custom/gpumeter": {
-    "exec": "~/.local/bin/waybar-sys.sh gpu-meter",
+    "exec": "~/.local/bin/waterbear-bar-stats gpu-meter",
     "return-type": "json",
     "interval": 5
   },

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# steam-setup.sh — install Steam with the right graphics drivers.
+# waterbear-steam-setup — install Steam with the right graphics drivers.
 #
-#   ./steam-setup.sh          asks before installing the NVIDIA driver
-#   ./steam-setup.sh --yes    no questions (installs the NVIDIA driver if the card supports it)
+#   ./waterbear-steam-setup          asks before installing the NVIDIA driver
+#   ./waterbear-steam-setup --yes    no questions (installs the NVIDIA driver if the card supports it)
 #
 # What it does:
 #   1. Turns on Arch's 32-bit "multilib" repo (Steam needs it)
@@ -83,15 +83,32 @@ if $has_nvidia; then
             warn "roll back to the snapshot this script takes and ask for the proprietary-driver route."
         fi
         if ask_yn "Install the NVIDIA driver (nvidia-open)?" y; then
-            # Pick the kernel-module package that matches the installed kernel(s)
-            mapfile -t kernels < <(pacman -Qq linux linux-lts linux-zen linux-hardened 2>/dev/null || true)
-            if [[ "${kernels[*]}" == "linux" ]]; then
-                DRIVERS+=(nvidia-open)
-            elif [[ "${kernels[*]}" == "linux-lts" ]]; then
-                DRIVERS+=(nvidia-open-lts)
-            else
+            # Pick the kernel-module package that matches every installed kernel. Each kernel names its
+            # package in /usr/lib/modules/*/pkgbase (linux, linux-lts, linux-zen, linux-cachyos...).
+            mapfile -t kernels < <(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u)
+            prebuilt=(); headers=(); need_dkms=false
+            for k in "${kernels[@]}"; do
+                case "$k" in
+                    linux)     nv=nvidia-open ;;
+                    linux-lts) nv=nvidia-open-lts ;;
+                    *)         nv="$k-nvidia-open" ;;      # CachyOS ships one per kernel
+                esac
+                if pacman -Si "$nv" > /dev/null 2>&1; then prebuilt+=("$nv"); else need_dkms=true; fi
+                headers+=("$k-headers")
+            done
+            if (( ${#kernels[@]} == 0 )); then
+                warn "Couldn't tell which kernel you run; installing nvidia-open-dkms. It also needs your kernel's"
+                warn "headers package (like linux-headers): install that yourself if the driver doesn't load."
                 DRIVERS+=(nvidia-open-dkms)
-                for k in "${kernels[@]}"; do DRIVERS+=("$k-headers"); done
+            elif $need_dkms; then
+                # One driver for all kernels, built on this computer: it needs each kernel's headers to build
+                DRIVERS+=(nvidia-open-dkms)
+                for h in "${headers[@]}"; do
+                    if pacman -Si "$h" > /dev/null 2>&1; then DRIVERS+=("$h")
+                    else warn "No package '$h' in your repos: install your kernel's headers yourself, or the driver won't build."; fi
+                done
+            else
+                DRIVERS+=("${prebuilt[@]}")
             fi
             DRIVERS+=(nvidia-utils lib32-nvidia-utils egl-wayland libva-nvidia-driver)
             $hybrid && DRIVERS+=(nvidia-prime)
@@ -139,7 +156,7 @@ ge_url=$(jq -r '.assets[]? | select(.name | endswith(".tar.gz")) | .browser_down
 sum_url=$(jq -r '.assets[]? | select(.name | endswith(".sha512sum")) | .browser_download_url' <<< "$release" 2>/dev/null | head -1)
 ge_name=$(jq -r '.tag_name // empty' <<< "$release" 2>/dev/null)
 if [[ -z "$ge_url" || -z "$ge_name" ]]; then
-    warn "Couldn't reach GitHub for Proton-GE. Steam's own Proton still works; try again later with: steam-setup.sh"
+    warn "Couldn't reach GitHub for Proton-GE. Steam's own Proton still works; try again later with: waterbear-steam-setup"
 elif [[ -d "$ge_dir/$ge_name" ]]; then
     ok "$ge_name is already installed."
 else
@@ -158,11 +175,16 @@ fi
 if $nvidia_installed; then
     say "Configuring the NVIDIA driver"
     # Keep nouveau out of early boot (Arch wiki recommendation), then rebuild the initramfs
-    if grep -qE '^HOOKS=.*\bkms\b' /etc/mkinitcpio.conf; then
-        sudo sed -i -E '/^HOOKS=/ s/ ?\bkms\b//' /etc/mkinitcpio.conf
-        echo "   Removed the kms hook from /etc/mkinitcpio.conf"
+    if command -v mkinitcpio > /dev/null; then
+        if grep -qsE '^HOOKS=.*\bkms\b' /etc/mkinitcpio.conf; then
+            sudo sed -i -E '/^HOOKS=/ s/ ?\bkms\b//' /etc/mkinitcpio.conf
+            echo "   Removed the kms hook from /etc/mkinitcpio.conf"
+        fi
+        sudo mkinitcpio -P
+    else
+        warn "This system doesn't use mkinitcpio (dracut or booster?), so the boot image wasn't rebuilt."
+        warn "Rebuild it your system's way before rebooting, so the NVIDIA driver loads at boot."
     fi
-    sudo mkinitcpio -P
     # Suspend/resume support for NVIDIA (harmless if already enabled)
     sudo systemctl enable nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service 2>/dev/null || true
 

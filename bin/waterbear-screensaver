@@ -13,6 +13,6 @@ case "$SAVER" in
     clock)   cmd="$HOME/.local/bin/waterbear-clock --saver" ;;
     *)       exit 0 ;;
 esac
-pgrep -f "class waterbear-screensaver" > /dev/null && exit 0
+pgrep -f "[c]lass waterbear-screensaver" > /dev/null && exit 0   # already showing
 exec kitty --class waterbear-screensaver -o confirm_os_window_close=0 -o background_opacity=1 \
     -o "background=#$P_BG" -o "color6=#$P_RAIN" sh -c "$cmd"

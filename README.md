@@ -17,10 +17,11 @@ Named after the tardigrade (a.k.a. waterbear): tiny, and nearly impossible to ki
 | | |
 |---|---|
 | **Name** | Waterbear |
-| **Version** | 1.2.5 |
+| **Version** | 1.4.0 |
 | **Author** | Thomas Cochran ([@ThomasCochran](https://github.com/ThomasCochran)) |
 | **Repository** | https://github.com/ThomasCochran/waterbear |
 | **Platform** | Arch Linux + Hyprland |
+| **License** | GPL-3.0-only (see [LICENSE](LICENSE)) |
 
 ## Requirements
 
@@ -36,11 +37,11 @@ Named after the tardigrade (a.k.a. waterbear): tiny, and nearly impossible to ki
 | Part | Needs | Without it |
 |---|---|---|
 | The tool, installing apps | Arch + sudo + internet | — |
-| The desktop | Hyprland 0.55 or newer (Waterbear installs the one in your distro's repos) | An older Hyprland can't read the config |
+| The desktop | Hyprland 0.57 or newer (Waterbear installs the one in your distro's repos) | An older Hyprland can't read the config |
 | Snapshots | `/` on **btrfs** | Snapper is skipped, everything else works |
 | Booting into a snapshot | **GRUB** as your boot loader | Snapshots are still taken; restore them from a live USB instead |
 | Text login on tty1 | **bash** as your login shell (Hyprland starts from `~/.bash_profile`), and no other login screen | Hyprland doesn't start by itself after you log in |
-| hyprlock login screen | A single-user computer. It **replaces** the login screen you have (SDDM, GDM…): that one is turned off, not removed | — |
+| hyprlock login screen | A single-user computer. It **replaces** the login screen you have (SDDM, GDM…): that one is turned off, not removed. It is an **automatic login**: your session starts at boot and is locked straight away (if hyprlock can't start, the session logs out to a text login) | — |
 
 
 ### What a snapshot does and doesn't undo
@@ -83,6 +84,9 @@ From the menu you can install apps straight away, and the whole Waterbear deskto
 Rofi, lock screen, notifications, themes) from **Desktop → Install**. Before it installs, it asks what to
 do with the configs you already have: save them as a theme called **old_theme** (switch back to them any
 time in Look & feel → Theme), or delete them.
+
+**Install again** (Desktop menu) re-runs the install on a desktop that's already there: your configs and
+your own files stay where they are.
 
 `./install.sh --yes` skips the shortcut question. `./install.sh --desktop` also installs the desktop
 right away (add `--yes` for no questions, plus any setup options from `waterbear help`).
@@ -203,8 +207,11 @@ If files in `~/.local/share/waterbear` were changed by hand, the update offers t
   or live ones: cmatrix rain or cava sound bars running behind your windows (solid on battery by default)
 - **Status bars:** Dashboard, Islands, Terminal (each with a system tray), or none
 - **Lock screen** (hyprlock) and an optional **screensaver** (cmatrix or a big terminal clock)
-- **Snapper** snapshots in the GRUB boot menu, plus an optional weekly automatic snapshot
-- **Firewall** (ufw): incoming blocked except what you allow (SSH, Steam Remote Play, dev servers…)
+- **Snapper** snapshots in the GRUB boot menu, plus an optional weekly automatic snapshot (which also trims
+  the package cache, keeping the newest version of each package)
+- **Firewall** (ufw): incoming blocked except what you allow (SSH, Steam Remote Play, dev servers…). Nothing is
+  open by default. Waterbear only replaces the rules it added itself (marked `waterbear`); rules you add with
+  `ufw` stay
 - **Apps by category:** Firefox, Chromium, Brave, Zen, Tor Browser, DuckDuckGo (as a web app + Super+S search) · Neovim + LazyVim, VS Code, Zed, Helix · Python,
   Node.js, Rust, Go, Docker, lazygit, lazydocker, GitHub CLI · btop, power tools, yazi, tmux · Discord,
   Signal, Spotify, mpv, GIMP, OBS · LibreOffice, Obsidian · LocalSend, KDE Connect · Steam (+ GPU drivers,
@@ -258,3 +265,8 @@ Copy a file in `schemes/`, change `DESC` and the 21 colors in `PALETTE`
 To let people pick the accent (like Noir), also set `ACCENTS="name:hex ..."` and `ACCENT_DEFAULT=name`.
 The picked color replaces accent 2. `ACCENT_SLOTS="C1:0 C9:25"` makes terminal colors follow it too
 (slot:percent lighter), so the scheme doesn't keep its default accent anywhere.
+
+## License
+
+Waterbear is free software under the **GNU General Public License, version 3** (GPL-3.0-only). The full
+text is in [LICENSE](LICENSE). It comes with no warranty.

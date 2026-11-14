@@ -13,8 +13,10 @@ require("monitors")
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function()
-    -- Login screen: when greetd started this session, lock with hyprlock before anything shows
-    hl.exec_cmd([[[ -n "$WATERBEAR_LOCK_ON_START" ] && hyprlock --immediate-render]])
+    -- Login screen: when greetd started this session (an automatic login), lock with hyprlock before
+    -- anything shows. If hyprlock can't start (it stops within seconds), the session logs out to the
+    -- text login instead of staying open and unlocked.
+    hl.exec_cmd([[[ -n "$WATERBEAR_LOCK_ON_START" ] && { s=$(date +%s); hyprlock --immediate-render || [ $(( $(date +%s) - s )) -gt 3 ] || hyprctl dispatch 'hl.dsp.exit()'; }]])
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
     -- Dark / light mode for GTK apps and anything that follows the system theme (menu → Look & feel → Dark mode)
     hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme @@COLOR_SCHEME@@")
@@ -26,7 +28,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("hypridle")                                 -- idle lock / screen off / suspend
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
-    hl.exec_cmd("[ -x ~/.local/bin/weekly-snapshot-login.sh ] && ~/.local/bin/weekly-snapshot-login.sh")  -- weekly snapshot (if enabled)
+    hl.exec_cmd("[ -x ~/.local/bin/waterbear-weekly-snapshot ] && ~/.local/bin/waterbear-weekly-snapshot")  -- weekly snapshot (if enabled)
     hl.exec_cmd("~/.local/bin/waterbear autoupdate")               -- check GitHub for a newer Waterbear (menu → Auto-update)
     hl.exec_cmd("kitty")                                    -- open a terminal on login (shows fastfetch, like every new one)
 end)
@@ -63,7 +65,7 @@ hl.config({
         active_opacity   = @@OP_ACTIVE@@,
         inactive_opacity = @@OP_INACTIVE@@,
 
-        -- Outer neon halo: a cyan shadow instead of a dark one
+        -- Outer neon halo: a shadow in the accent color instead of a dark one
         shadow = {
             enabled      = true,
             range        = 14,
@@ -116,7 +118,7 @@ hl.config({
 ----------------
 ----  MISC  ----
 ----------------
--- Solid abyss-navy background, no Hyprland logo or wallpaper
+-- Solid background in the theme's color, no Hyprland logo or wallpaper
 hl.config({
     misc = {
         force_default_wallpaper  = 0,

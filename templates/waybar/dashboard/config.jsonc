@@ -1,4 +1,4 @@
-// ~/.config/waybar/config.jsonc — Waterbear "dashboard" bar (Super+W shows/hides it)
+// ~/.config/waybar/config.jsonc — Waterbear "dashboard" bar (show / hide it: see your shortcut list)
 {
   "layer": "top",
   "position": "top",
@@ -44,12 +44,12 @@
     "interval": 3
   },
   "custom/cputemp": {
-    "exec": "~/.local/bin/waybar-sys.sh cputemp",
+    "exec": "~/.local/bin/waterbear-bar-stats cputemp",
     "return-type": "json",
     "interval": 5
   },
   "custom/gpu": {
-    "exec": "~/.local/bin/waybar-sys.sh gpu",
+    "exec": "~/.local/bin/waterbear-bar-stats gpu",
     "return-type": "json",
     "interval": 5,
     "format": "󰢮  {}"

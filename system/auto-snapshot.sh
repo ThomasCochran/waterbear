@@ -3,7 +3,8 @@
 # Same behavior as the CachyOS PC:
 #   - if 7+ days have passed since the last weekly snapshot, create "weekly-YYYY-MM-DD"
 #   - keep only the newest 3 weekly-* snapshots
-#   - every run (snapshot or not), empty the pacman package cache
+#   - every run (snapshot or not), trim the pacman package cache: the newest version of each
+#     package is kept, so there is still something to downgrade to
 set -euo pipefail
 
 STAMP=/var/lib/snapper-last-weekly
@@ -34,4 +35,4 @@ else
     echo "Only $days days since last snapshot. Skipping."
 fi
 
-paccache -rk0
+paccache -rk1

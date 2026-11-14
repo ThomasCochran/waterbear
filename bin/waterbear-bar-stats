@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# waybar-sys.sh — CPU/GPU stats for the Waterbear Waybar layouts. Prints Waybar JSON.
+# waterbear-bar-stats — CPU/GPU stats for the Waterbear Waybar layouts. Prints Waybar JSON.
 #   cputemp | gpu | cpu-mini | gpu-mini | cpu-meter | gpu-meter
 # The NVIDIA card is only queried while it's already awake, so the bar never wakes it up
 # (that would drain the battery on hybrid laptops).

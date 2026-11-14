@@ -51,13 +51,19 @@ weekly_snapshot_set() {  # yes|no
         fi
         rm -f "$tmp"
         sudo systemctl daemon-reload
-        ln -sf "$WB_HOME/bin/weekly-snapshot-login.sh" "$WB_BIN/weekly-snapshot-login.sh"
-        info "Weekly snapshot: on (checked at each login, keeps the newest 3)."
+        ln -sf "$WB_HOME/bin/waterbear-weekly-snapshot" "$WB_BIN/waterbear-weekly-snapshot"
+        info "Weekly snapshot: on (checked at each login, keeps the newest 3, and trims the package cache)."
     else
-        rm -f "$WB_BIN/weekly-snapshot-login.sh"
+        rm -f "$WB_BIN/waterbear-weekly-snapshot"
         sudo rm -f /etc/sudoers.d/weekly-snapshot
         info "Weekly snapshot: off."
     fi
+}
+
+snapper_off() {  # stops taking and cleaning up snapshots; the ones you have are kept
+    sudo systemctl disable --now snapper-cleanup.timer grub-btrfsd.service > /dev/null 2>&1 || true
+    weekly_snapshot_set no
+    info "Snapper is off: no new snapshots, no cleanup. The ones you have are kept (list them: sudo snapper -c root list)."
 }
 
 snapshot_now() {  # snapshot_now DESCRIPTION
@@ -94,8 +100,11 @@ login_apply() {
     step "Login: $([[ $LOGIN == screen ]] && echo "hyprlock login screen" || echo "text login on tty1")"
     if [[ "$LOGIN" == screen ]]; then
         pac greetd
-        sed "s/@@LOGIN_USER@@/$(id -un)/" "$WB_HOME/system/greetd-config.toml" > /tmp/wb-greetd.toml
-        sudo install -Dm644 /tmp/wb-greetd.toml /etc/greetd/config.toml; rm -f /tmp/wb-greetd.toml
+        local tmp; tmp=$(mktemp)
+        sed "s/@@LOGIN_USER@@/$(id -un)/" "$WB_HOME/system/greetd-config.toml" > "$tmp"
+        sudo install -Dm644 "$tmp" /etc/greetd/config.toml; rm -f "$tmp"
+        info "This is an automatic login: the computer starts your session and locks it straight away."
+        info "If hyprlock can't start, the session logs out to a text login instead of staying open."
         if grep -q 'start Hyprland on tty1' "$HOME/.bash_profile" 2>/dev/null; then
             sed -i '/^# .*start Hyprland on tty1$/,/^fi$/d' "$HOME/.bash_profile"
         fi
@@ -149,37 +158,61 @@ FW_OPTIONS=(
  "KDE Connect / GSConnect (phone integration)::kdeconnect"
 )
 
+# Waterbear's rules carry the comment "waterbear", so it can replace its own and leave yours alone.
+fw_rule() { sudo ufw "$@" comment waterbear > /dev/null; }
+
+fw_own_rules() {  # the rules Waterbear added, one per line, as ufw wrote them down (without "ufw" and the comment)
+    sudo ufw show added 2> /dev/null | sed -nE "s/^ufw (.*) comment 'waterbear'\$/\1/p"
+}
+
 fw_apply() {
     step "Firewall"
     if [[ "$FIREWALL" != yes ]]; then
-        command -v ufw > /dev/null && { sudo ufw disable > /dev/null; sudo systemctl disable --now ufw > /dev/null 2>&1; }
+        if command -v ufw > /dev/null; then
+            sudo ufw disable > /dev/null || true
+            sudo systemctl disable --now ufw > /dev/null 2>&1 || true
+        fi
         info "Firewall off: everything allowed."
         return 0
     fi
     pac ufw
-    sudo ufw --force reset > /dev/null
+    if [[ "$FW_TAGGED" != yes ]]; then
+        # Rules from before 1.4.0 have no comment, so they can't be told apart from yours: start clean one last time
+        info "One-time cleanup of the old firewall rules (from now on only Waterbear's own rules are replaced)."
+        sudo ufw --force reset > /dev/null
+        FW_TAGGED=yes
+    else
+        local rule
+        while IFS= read -r rule; do
+            [[ -n "$rule" ]] || continue
+            # shellcheck disable=SC2086
+            sudo ufw delete $rule > /dev/null || true
+        done < <(fw_own_rules)
+    fi
     sudo ufw default deny incoming > /dev/null
     sudo ufw default allow outgoing > /dev/null
     local p; for p in $FW_PORTS; do
         case "$p" in
-            ssh)        pac openssh; sudo systemctl enable --now sshd > /dev/null 2>&1
-                        sudo ufw limit 22/tcp > /dev/null; info "Open: SSH (22, with brute-force limiting)" ;;
-            steam)      sudo ufw allow 27031:27036/udp > /dev/null; sudo ufw allow 27036:27037/tcp > /dev/null
+            ssh)        pac openssh; sudo systemctl enable --now sshd > /dev/null 2>&1 || true
+                        fw_rule limit 22/tcp; info "Open: SSH (22, with brute-force limiting)" ;;
+            steam)      fw_rule allow 27031:27036/udp; fw_rule allow 27036:27037/tcp
                         info "Open: Steam Remote Play" ;;
-            dev)        local port; for port in 3000 5173 8000 8080; do sudo ufw allow from 192.168.0.0/16 to any port $port proto tcp > /dev/null
-                        sudo ufw allow from 10.0.0.0/8 to any port $port proto tcp > /dev/null; done
+            dev)        local port; for port in 3000 5173 8000 8080; do
+                            fw_rule allow from 192.168.0.0/16 to any port "$port" proto tcp
+                            fw_rule allow from 10.0.0.0/8 to any port "$port" proto tcp
+                        done
                         info "Open on your local network only: 3000, 5173, 8000, 8080" ;;
-            kdeconnect) sudo ufw allow 1714:1764/udp > /dev/null; sudo ufw allow 1714:1764/tcp > /dev/null
+            kdeconnect) fw_rule allow 1714:1764/udp; fw_rule allow 1714:1764/tcp
                         info "Open: KDE Connect" ;;
         esac
     done
     if has_app localsend; then
-        sudo ufw allow 53317/tcp > /dev/null; sudo ufw allow 53317/udp > /dev/null
+        fw_rule allow 53317/tcp; fw_rule allow 53317/udp
         info "Open: LocalSend (53317)"
     fi
     sudo ufw --force enable > /dev/null
-    sudo systemctl enable ufw > /dev/null 2>&1
-    ok "Firewall on: incoming blocked except the ports above."
+    sudo systemctl enable ufw > /dev/null 2>&1 || true
+    ok "Firewall on: incoming blocked except the ports above (and any rules you added yourself)."
 }
 fw_apply_quiet() { [[ "$FIREWALL" == yes ]] && command -v ufw > /dev/null && fw_apply > /dev/null; return 0; }
 
@@ -188,10 +221,24 @@ fw_apply_quiet() { [[ "$FIREWALL" == yes ]] && command -v ufw > /dev/null && fw_
 # ---------------------------------------------------------------------------
 firefox_dark_apply() {
     dark_vars
-    sudo mkdir -p /etc/firefox/policies
+    local f=/etc/firefox/policies/policies.json key="layout.css.prefers-color-scheme.content-override" tmp fresh
+    tmp=$(mktemp); fresh=$(mktemp)
     printf '%s\n' '{ "policies": { "Preferences": {' \
-        "  \"layout.css.prefers-color-scheme.content-override\": { \"Value\": $T_FF, \"Status\": \"default\" }" \
-        '} } }' | sudo tee /etc/firefox/policies/policies.json > /dev/null
+        "  \"$key\": { \"Value\": $T_FF, \"Status\": \"default\" }" \
+        '} } }' > "$fresh"
+    # Policies that are already there (yours, or your distro's) are kept: only this one setting is changed
+    if [[ -s "$f" ]] && command -v jq > /dev/null &&
+       jq --arg k "$key" --argjson v "$T_FF" '.policies.Preferences[$k] = { Value: $v, Status: "default" }' "$f" > "$tmp" 2> /dev/null; then
+        :
+    else
+        if [[ -s "$f" ]] && ! grep -q "$key" "$f"; then
+            sudo cp "$f" "$f.bak"
+            warn "Couldn't read $f, so it was replaced (your old one is kept as policies.json.bak)."
+        fi
+        cp "$fresh" "$tmp"
+    fi
+    sudo install -Dm644 "$tmp" "$f"
+    rm -f "$tmp" "$fresh"
 }
 
 # ---------------------------------------------------------------------------
@@ -217,6 +264,11 @@ WB_UPDATE_LOG="${XDG_CACHE_HOME:-$HOME/.cache}/waterbear/last-update.log"
 wb_self_update() {
     WB_UPDATE_ERR=""
     local out
+    # Installed as a package (makepkg): the files belong to root and pacman, so they're updated the same way
+    if [[ ! -w "$WB_HOME" ]]; then
+        WB_UPDATE_ERR="Waterbear is installed as a package ($WB_HOME), so it's updated like one: in your clone, run  git pull && makepkg -si"
+        return 2
+    fi
     if [[ -d "$WB_HOME/.git" ]]; then
         # Files edited (or added) by hand inside the install folder make `git pull` refuse to update
         local dirty; dirty=$(git -C "$WB_HOME" status --porcelain 2>&1) || true
@@ -303,11 +355,14 @@ waterbear_update() {
     fi
 
     step "Updating Waterbear (you have $WB_VERSION)"
-    local new
-    if wb_self_update; then
+    local new="$WB_VERSION" rc=0
+    wb_self_update || rc=$?
+    if (( rc == 0 )); then
         new="$(cat "$WB_HOME/VERSION" 2> /dev/null || echo unknown)"
         if [[ "$new" == "$WB_VERSION" ]]; then ok "Waterbear is up to date ($new)."
         else ok "Waterbear updated: $WB_VERSION → $new"; fi
+    elif (( rc == 2 )); then
+        info "$WB_UPDATE_ERR"   # a package install: not a failure, just updated another way
     else
         problems+=("$WB_UPDATE_ERR")
     fi
@@ -417,6 +472,15 @@ autoupdate_once() {  # autoupdate_once TRIES
         return 0
     fi
 
+    if [[ ! -w "$WB_HOME" ]]; then   # a package install can't replace itself: say so once, don't keep offering
+        if [[ "$AU_ASKED" != "$remote" ]]; then
+            au_log "$remote is out. Waterbear is installed as a package: update it in your clone with  git pull && makepkg -si"
+            wb_notify normal "Waterbear $remote is available" "You have $WB_VERSION. It's installed as a package: git pull && makepkg -si"
+            AU_ASKED="$remote"
+        fi
+        return 0
+    fi
+
     if [[ "$AUTO_UPDATE" == auto ]]; then
         # Never set hand-made changes aside without asking: offer the update instead, and say why
         if [[ -d "$WB_HOME/.git" && -n "$(git -C "$WB_HOME" status --porcelain 2> /dev/null)" ]]; then
@@ -428,7 +492,9 @@ autoupdate_once() {  # autoupdate_once TRIES
         INTERACTIVE=false
         local problem=""
         if ! wb_self_update > /dev/null 2>&1; then problem="$WB_UPDATE_ERR"
-        elif ! "$WB_HOME/waterbear" apply > /dev/null 2>&1; then problem="Downloaded $remote, but refreshing configs ('waterbear apply') failed. Run it in a terminal to see why."
+        # WB_BACKGROUND: this wasn't asked for right now, so open apps (Thunar) aren't restarted
+        elif ! WB_BACKGROUND=1 "$WB_HOME/waterbear" apply > /dev/null 2>&1; then
+            problem="Downloaded $remote, but refreshing configs ('waterbear apply') failed. Run it in a terminal to see why."
         fi
         if [[ -z "$problem" ]]; then
             echo "waterbear auto-update — $(date '+%F %T') — OK ($WB_VERSION → $remote)" > "$WB_UPDATE_LOG"

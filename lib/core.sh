@@ -24,7 +24,7 @@ die()  { printf '%s xx%s %s\n' "$c_red" "$c_off" "$1" >&2; exit 1; }
 # Saved settings (~/.config/waterbear/state.conf)
 # ---------------------------------------------------------------------------
 STATE_KEYS=(DESKTOP MENU_KEY DARK_MODE SCHEME ACCENT WALLPAPER WALL_IMAGE LIVE_ON_BATTERY LOCK_BG BAR KEYBINDS PROMPT USER_SHELL SAVER SAVER_ON_BATTERY
-            IDLE_PRESET IDLE_SAVER IDLE_LOCK IDLE_OFF IDLE_SUSPEND LOGIN SNAPPER SNAPPER_WEEKLY FIREWALL FW_PORTS YAY APPS MONITORS MON_WS AUTO_UPDATE SEARCH
+            IDLE_PRESET IDLE_SAVER IDLE_LOCK IDLE_OFF IDLE_SUSPEND LOGIN SNAPPER SNAPPER_WEEKLY FIREWALL FW_PORTS FW_TAGGED YAY APPS MONITORS MON_WS AUTO_UPDATE SEARCH
             SEE_FOCUSED SEE_UNFOCUSED SEE_TERM_FOCUSED SEE_TERM_UNFOCUSED)
 
 state_defaults() {
@@ -39,7 +39,8 @@ state_defaults() {
     SAVER=cmatrix; SAVER_ON_BATTERY=no
     IDLE_PRESET=normal; IDLE_SAVER=4; IDLE_LOCK=5; IDLE_OFF=7; IDLE_SUSPEND=20
     LOGIN=text; SNAPPER=yes; SNAPPER_WEEKLY=yes
-    FIREWALL=yes; FW_PORTS="ssh"; YAY=no; APPS=""
+    FIREWALL=yes; FW_PORTS=""; YAY=no; APPS=""   # nothing open by default (SSH is a tick in System → Firewall)
+    FW_TAGGED=""    # yes once Waterbear's firewall rules carry its "waterbear" comment (so only those get replaced)
     AUTO_UPDATE=ask   # off | ask (notify at login when GitHub has a newer version) | auto (install it at login)
     MONITORS=""; MON_WS=""   # empty = Hyprland places monitors and workspaces itself
 }
@@ -47,9 +48,17 @@ state_defaults() {
 state_load() {
     state_defaults
     # shellcheck disable=SC1090
-    [[ -f "$WB_STATE" ]] && . "$WB_STATE"
+    if [[ -f "$WB_STATE" ]]; then . "$WB_STATE"
+    else FW_TAGGED=yes   # a new install has no old firewall rules to clean up (see fw_apply)
+    fi
     [[ "$SAVER" == random ]] && SAVER=cmatrix   # "random" was removed
     [[ "$KEYBINDS" =~ ^(waterbear|omarchy|default)$ ]] || KEYBINDS=waterbear
+    # Minutes are plain numbers: "08" would be read as (broken) octal, anything else falls back to the default
+    local k d
+    for k in IDLE_SAVER:4 IDLE_LOCK:5 IDLE_OFF:7 IDLE_SUSPEND:20; do
+        d="${k#*:}"; k="${k%%:*}"
+        if [[ "${!k}" =~ ^[0-9]+$ ]]; then printf -v "$k" '%d' "$((10#${!k}))"; else printf -v "$k" '%s' "$d"; fi
+    done
     if [[ -z "$DESKTOP" ]]; then   # installs from before this setting existed: the desktop is there if its configs are
         if grep -qs 'Waterbear' "$HOME/.config/hypr/binds.lua"; then DESKTOP=yes; else DESKTOP=no; fi
     fi
@@ -62,7 +71,8 @@ state_save() {
     {
         echo "# Waterbear settings — change them with the \`waterbear\` menu (or edit, then run: waterbear apply)"
         local k
-        for k in "${STATE_KEYS[@]}"; do printf '%s="%s"\n' "$k" "${!k}"; done
+        # %q: a value can never run as a command when this file is read back, whatever is in it
+        for k in "${STATE_KEYS[@]}"; do printf '%s=%q\n' "$k" "${!k}"; done
     } > "$WB_STATE"
 }
 
@@ -109,6 +119,7 @@ scheme_load() {
     P_BG=${p[0]}; P_FG=${p[1]}; P_A=${p[2]}; P_B=${p[3]}; P_DIM=${p[4]}
     local i; for i in $(seq 0 15); do printf -v "P_C$i" '%s' "${p[$((i + 5))]}"; done
     P_NAME="$1"; P_RAIN="$P_A"
+    PALETTE_LINE="$PALETTE ${ACCENT:-}"   # the look as one line (apply.sh compares it to see if colors changed)
     dark_vars
     opacity_vars
     # Schemes with a pickable accent: the chosen color becomes accent 2 (borders, cursor, clock, prompt)
@@ -307,6 +318,13 @@ pkg_installed() { pacman -T "$1" > /dev/null 2>&1; }   # also true when another 
 pac() {  # pac PKG... — install official packages, skipping installed ones
     [[ $# -eq 0 ]] && return 0
     sudo pacman -S --needed --noconfirm "$@"
+}
+
+ensure_pkg() {  # ensure_pkg PKG... — install the ones that are missing (asks for your password only then)
+    local p need=()
+    for p in "$@"; do pkg_installed "$p" || need+=("$p"); done
+    (( ${#need[@]} )) || return 0
+    need_sudo; pac "${need[@]}"
 }
 
 # swatch HEX... — a row of colored blocks (truecolor)

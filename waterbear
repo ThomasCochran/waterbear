@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # waterbear — an Arch + Hyprland setup. https://github.com/ThomasCochran/waterbear
+# License: GPL-3.0-only (see the LICENSE file)
 #
 #   waterbear                 open the menu (also: Super+Alt+Space)
 #   waterbear setup           install the Waterbear desktop with your saved settings (same as menu → Desktop → Install)
@@ -45,6 +46,17 @@ command -v gum > /dev/null || INTERACTIVE=false
 { : < /dev/tty; } 2> /dev/null || INTERACTIVE=false   # no terminal to ask in (e.g. started from a hotkey without one)
 OLD_CONFIGS=save
 
+key_hint() {  # key_hint bar|status|search — that shortcut in the keybind set in use ("" = the set has none)
+    case "$KEYBINDS:$1" in
+        waterbear:bar)    echo "Super+W" ;;
+        omarchy:bar)      echo "Super+Shift+Space" ;;
+        waterbear:status) echo "Super+I" ;;
+        omarchy:status)   echo "Super+Ctrl+Alt+B" ;;
+        waterbear:search) echo "Super+S" ;;
+    esac
+    return 0
+}
+
 apply_quiet() { [[ "$DESKTOP" == yes ]] && apply_all; return 0; }   # refresh configs only if the desktop is installed
 
 # ---------------------------------------------------------------------------
@@ -82,16 +94,19 @@ theme_switch() {  # theme_switch NAME [ACCENT]
         reload_desktop
         return 0
     fi
+    # The accent is picked first: backing out (esc) then leaves everything exactly as it was
+    local acc="${2:-}"
+    if [[ -z "$(scheme_accents "$new")" ]]; then
+        acc=""
+    elif [[ -z "$acc" ]]; then
+        scheme_load "$new"; ui_colors
+        acc=$(pick_accent "$new") || { scheme_load "$old"; ui_colors; return 1; }
+    fi
     if [[ "$old" == old_theme && "$DESKTOP" == yes ]]; then
         shortcut_strip   # the shortcut block added to your old Hyprland config
         old_theme_leave
     fi
-    SCHEME="$new"; ACCENT="${2:-}"
-    if [[ -z "$ACCENT" && -n "$(scheme_accents "$SCHEME")" ]]; then
-        scheme_load "$SCHEME"; ui_colors
-        ACCENT=$(pick_accent "$SCHEME") || { SCHEME="$old"; return 1; }
-    fi
-    [[ -n "$ACCENT" && -z "$(scheme_accents "$SCHEME")" ]] && ACCENT=""
+    SCHEME="$new"; ACCENT="$acc"
     scheme_load "$SCHEME"
     state_save
     if [[ "$DESKTOP" == yes ]]; then
@@ -132,7 +147,8 @@ menu_theme() {
         case "$c" in
             @picture) if theme_from_picture; then
                           local need; need=$(wallpaper_pkgs)
-                          [[ -n "$need" && "$DESKTOP" == yes ]] && { need_sudo; pac $need; }
+                          # shellcheck disable=SC2086
+                          if [[ -n "$need" && "$DESKTOP" == yes ]]; then ensure_pkg $need; fi
                           state_save
                           if [[ "$DESKTOP" == yes ]]; then apply_all; ok "Theme: $SCHEME"; else desktop_needed || true; fi
                           ui_pause
@@ -143,8 +159,7 @@ menu_theme() {
                           ui_pause
                       fi ;;
             @save)    local n; n=$(theme_name_ask) || continue
-                      mv "$WB_USER_SCHEMES/custom" "$WB_USER_SCHEMES/$n"
-                      sed -i 's/ (not saved yet)"$/"/' "$WB_USER_SCHEMES/$n"
+                      theme_rename custom "$n" || { ui_pause; continue; }
                       SCHEME="$n"; state_save; ok "Saved as $n."; ui_pause ;;
             @manage)  themes_manage ;;
             @transparency) if pick_transparency; then transparency_set; ui_pause; fi ;;
@@ -219,10 +234,9 @@ wallpaper_pkgs() {  # packages the chosen background needs
 
 cmd_background() {
     pick_wallpaper || return 0
-    local need p; need=$(wallpaper_pkgs)
-    if [[ -n "$need" && "$DESKTOP" == yes ]]; then
-        for p in $need; do pkg_installed "$p" || { need_sudo; pac $need; break; }; done
-    fi
+    local need; need=$(wallpaper_pkgs)
+    # shellcheck disable=SC2086
+    if [[ -n "$need" && "$DESKTOP" == yes ]]; then ensure_pkg $need; fi
     state_save; apply_all
 }
 
@@ -258,11 +272,12 @@ transparency_set() {
 }
 
 pick_bar() {
-    ui_pick "Status bar  (Super+W shows/hides it)" "$BAR" \
+    local k s; k=$(key_hint bar); s=$(key_hint status)
+    ui_pick "Status bar${k:+  ($k shows/hides it)}" "$BAR" \
         "dashboard  full bar: date · 12h clock · CPU/GPU/memory · tray · wifi · volume · battery::dashboard" \
         "islands    four floating islands: workspaces · date/time · stats · tray/wifi/volume/battery::islands" \
         "terminal   text-only, htop-style meters::terminal" \
-        "none       no bar (Super+I still pops up time/battery/wifi)::none"
+        "none       no bar${s:+ ($s still pops up time/battery/wifi)}::none"
 }
 
 pick_prompt() {
@@ -311,13 +326,24 @@ st_idle_preset() {
 
 st_idle_custom() {
     [[ "$IDLE_PRESET" == custom ]] || return 2
-    local s l o z v
-    s=$(ui_input "Screensaver after (minutes, must be less than lock)" "$IDLE_SAVER") || return 1
-    l=$(ui_input "Lock after (minutes)" "$IDLE_LOCK") || return 1
-    o=$(ui_input "Screen off after (minutes)" "$IDLE_OFF") || return 1
-    z=$(ui_input "Sleep after (minutes, 0 = never)" "$IDLE_SUSPEND") || return 1
-    for v in "$s" "$l" "$o" "$z"; do
-        [[ "$v" =~ ^[0-9]+$ ]] || { warn "'$v' isn't a number. Pick again."; ui_pause; return 1; }
+    local s l o z v bad
+    while true; do
+        s=$(ui_input "Screensaver after (minutes, must be less than lock)" "$IDLE_SAVER") || return 1
+        l=$(ui_input "Lock after (minutes)" "$IDLE_LOCK") || return 1
+        o=$(ui_input "Screen off after (minutes, not before the lock)" "$IDLE_OFF") || return 1
+        z=$(ui_input "Sleep after (minutes, 0 = never)" "$IDLE_SUSPEND") || return 1
+        bad=""
+        for v in "$s" "$l" "$o" "$z"; do [[ "$v" =~ ^[0-9]+$ ]] || bad="'$v' isn't a number."; done
+        if [[ -z "$bad" ]]; then
+            s=$((10#$s)); l=$((10#$l)); o=$((10#$o)); z=$((10#$z))   # 10#: "08" is eight, not a broken octal number
+            if (( l < 1 )); then bad="Lock after has to be at least 1 minute."
+            elif (( s >= l )); then bad="The screensaver ($s min) has to start before the lock ($l min). For no screensaver, pick 'off' in the next step."
+            elif (( o < l )); then bad="The screen can't turn off ($o min) before the lock ($l min)."
+            elif (( z > 0 && z < l )); then bad="Sleep ($z min) can't come before the lock ($l min). Use 0 for never."
+            fi
+        fi
+        [[ -z "$bad" ]] && break
+        warn "$bad Try again."; ui_pause
     done
     IDLE_SAVER="$s"; IDLE_LOCK="$l"; IDLE_OFF="$o"; IDLE_SUSPEND="$z"
 }
@@ -401,7 +427,12 @@ shortcut_apply() {
     local own=true
     [[ "$DESKTOP" == yes && "$SCHEME" != old_theme ]] && own=false
     shortcut_strip
-    if ! $own; then apply_all > /dev/null; return 0; fi
+    if ! $own; then   # Waterbear's own Hyprland config: only that one file changes, nothing else is restarted
+        scheme_load "$SCHEME"
+        write_hyprland_lua
+        [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && hyprctl reload > /dev/null 2>&1 || true
+        return 0
+    fi
     [[ "$MENU_KEY" == yes ]] || return 0
     local cmd; cmd=$(menu_term_cmd)
     if [[ -f "$HOME/.config/hypr/hyprland.lua" ]]; then
@@ -511,7 +542,10 @@ desktop_install() {
     info "This installs Hyprland and the Waterbear desktop with these settings"
     info "(change any of them first in Look & feel, Keyboard and System; all of it can change later):"; echo
     setup_summary; echo
-    if old_configs_found; then
+    if [[ "$DESKTOP" == yes ]]; then
+        info "The desktop is installed already: this runs the install again. Your configs and your own"
+        info "files (user.lua, user.conf, user.css) stay where they are."; echo
+    elif old_configs_found; then
         local o
         o=$(ui_pick "You already have configs here (hypr, kitty, waybar, gtk...). What should happen to them?" save \
             "Save them as a theme called old_theme (switch back to them any time in Theme)::save" \
@@ -543,8 +577,14 @@ setup_run() {
     if [[ "$YAY" == yes ]]; then install_yay; fi
 
     step "Writing configs ($SCHEME)"
-    [[ "$SCHEME" == old_theme ]] && SCHEME=abyss
-    prepare_old_configs "$OLD_CONFIGS"
+    if [[ "$DESKTOP" == yes ]]; then
+        # Installing again: the configs in place are Waterbear's own, with your user files next to them. They stay.
+        # On old_theme, your old setup goes to a backup first and Waterbear's saved configs come back.
+        if [[ "$SCHEME" == old_theme ]]; then shortcut_strip; old_theme_leave; SCHEME=abyss; fi
+    else
+        [[ "$SCHEME" == old_theme ]] && SCHEME=abyss
+        prepare_old_configs "$OLD_CONFIGS"
+    fi
     DESKTOP=yes
     add_app btop; add_app clock
     state_save
@@ -588,6 +628,9 @@ cmd_setup() {
     local steam=false
     SETUP_APPS=""
     while [[ $# -gt 0 ]]; do
+        case "$1" in --scheme|--accent|--wallpaper|--bar|--prompt|--shell|--keybinds|--apps|--auto-update)
+            [[ $# -ge 2 && "$2" != --* ]] || die "$1 needs a value after it (see: waterbear help)" ;;
+        esac
         case "$1" in
             --yes|-y)       INTERACTIVE=false ;;
             --scheme)       SCHEME="$2"; shift ;;
@@ -615,6 +658,13 @@ cmd_setup() {
     $steam && SETUP_APPS+=" steam"
     on_arch || die "Waterbear is for Arch Linux."
     scheme_load "$SCHEME"
+    if [[ -n "$ACCENT" ]]; then
+        local accs; accs=$(scheme_accents "$SCHEME" | cut -d: -f1 | tr '\n' ' ')
+        if [[ -z "$accs" ]]; then ACCENT=""   # this theme has no accent to pick
+        elif [[ " $accs" != *" $ACCENT "* ]]; then die "Unknown accent '$ACCENT' for $SCHEME. Options: $accs"
+        fi
+        scheme_load "$SCHEME"
+    fi
     [[ "$BAR" =~ ^(dashboard|islands|terminal|none)$ ]] || die "Unknown bar '$BAR'."
     [[ "$WALLPAPER" =~ ^(solid|picture|grid|orbit|logo|cmatrix|cava)$ ]] || die "Unknown wallpaper '$WALLPAPER'."
     [[ "$PROMPT" =~ ^(minimal|info|hacker|off)$ ]] || die "Unknown prompt '$PROMPT'."
@@ -660,7 +710,7 @@ menu_desktop() {
             c=$(ui_pick "Desktop  (installed)" "$last" \
                 "Re-apply all configs  rewrite them from your settings::apply" \
                 "$(lbl_login)::login" \
-                "Install again  runs the desktop install with your settings::install") || return 0
+                "Install again  runs the desktop install with your settings (your configs stay)::install") || return 0
         fi
         last="$c"
         case "$c" in
@@ -668,7 +718,7 @@ menu_desktop() {
             apply)   apply_all; ok "Configs refreshed."; ui_pause ;;
             login)   local l; l=$(ui_pick "Login" "$LOGIN" \
                          "Text login on tty1 (type username + password, Hyprland starts)::text" \
-                         "hyprlock as the login screen (single user: boots locked, same look as your lock screen)::screen") || continue
+                         "hyprlock as the login screen (single user: logs you in by itself at boot, then locks; same look as your lock screen)::screen") || continue
                      LOGIN="$l"; state_save
                      if [[ "$DESKTOP" == yes ]]; then need_sudo; login_apply; else desktop_needed || true; fi
                      ui_pause ;;
@@ -697,13 +747,13 @@ menu_look() {
                     dark_set "$d"; ui_pause ;;
             wall)   cmd_background; ui_pause ;;
             bar)    local b; b=$(pick_bar) || continue; BAR="$b"
-                    [[ "$BAR" != none && "$DESKTOP" == yes ]] && ! pkg_installed waybar && { need_sudo; pac waybar; }
+                    if [[ "$BAR" != none && "$DESKTOP" == yes ]]; then ensure_pkg waybar; fi
                     state_save; apply_all; ui_pause ;;
             prompt) local pr; pr=$(pick_prompt) || continue; PROMPT="$pr"
-                    [[ "$PROMPT" != off && "$DESKTOP" == yes ]] && ! pkg_installed starship && { need_sudo; pac starship; }
+                    if [[ "$PROMPT" != off && "$DESKTOP" == yes ]]; then ensure_pkg starship; fi
                     state_save; apply_all; [[ "$DESKTOP" == yes ]] && info "Open a new terminal to see it."; ui_pause ;;
             shell)  local sh; sh=$(pick_shell) || continue; USER_SHELL="$sh"
-                    [[ "$USER_SHELL" == fish && "$DESKTOP" == yes ]] && ! pkg_installed fish && { need_sudo; pac fish; }
+                    if [[ "$USER_SHELL" == fish && "$DESKTOP" == yes ]]; then ensure_pkg fish; fi
                     state_save; apply_all; [[ "$DESKTOP" == yes ]] && info "Open a new terminal to see it."; ui_pause ;;
         esac
     done
@@ -773,7 +823,15 @@ menu_system() {
         last="$c"
         case "$c" in
             snaps)    snapshots_menu ;;
-            fw)       pick_firewall || continue; need_sudo; fw_apply; state_save; ui_pause ;;
+            fw)       local had_ssh=no; [[ "$FIREWALL" == yes && " $FW_PORTS " == *" ssh "* ]] && had_ssh=yes
+                      pick_firewall || continue; need_sudo; fw_apply
+                      # SSH unticked: its port is closed again, but the server Waterbear turned on would keep running
+                      if [[ "$had_ssh" == yes && " $FW_PORTS " != *" ssh "* ]] && systemctl is-enabled --quiet sshd 2> /dev/null; then
+                          if ui_confirm "SSH is unticked, but the SSH server (sshd) is still running. Turn it off too?" n; then
+                              sudo systemctl disable --now sshd > /dev/null 2>&1 && ok "SSH server turned off." || warn "Couldn't turn off sshd."
+                          fi
+                      fi
+                      state_save; ui_pause ;;
             idle)     pick_idle || continue; state_save; apply_all; ok "Saved."; ui_pause ;;
             monitors) cmd_monitors ;;
             system)   cmd_system ;;
@@ -842,14 +900,27 @@ cmd_system() {
     local cur sel
     cur="$( [[ $SNAPPER == yes ]] && echo snapper; [[ $SNAPPER_WEEKLY == yes ]] && echo weekly; [[ $YAY == yes ]] && echo yay )"
     sel=$(ui_checks "System" "$cur" \
-        "Snapper snapshots (btrfs: roll back from the boot menu)::snapper" "Weekly automatic snapshot (needs Snapper)::weekly" "yay (AUR helper)::yay") || return 0
+        "Snapper snapshots (btrfs: roll back from the boot menu)::snapper" "Weekly automatic snapshot (needs Snapper; also trims the package cache)::weekly" "yay (AUR helper)::yay") || return 0
     need_sudo
     if [[ " $sel " == *" snapper "* && "$SNAPPER" != yes ]]; then SNAPPER=yes; snapper_setup; fi
-    if [[ " $sel " != *" snapper "* ]]; then SNAPPER=no; fi
+    if [[ " $sel " != *" snapper "* ]]; then
+        if [[ "$SNAPPER" == yes ]]; then SNAPPER_WEEKLY=no; snapper_off; fi
+        SNAPPER=no
+    fi
     local w=no; [[ " $sel " == *" weekly "* && "$SNAPPER" == yes ]] && w=yes
     if [[ "$w" != "$SNAPPER_WEEKLY" ]]; then SNAPPER_WEEKLY=$w; weekly_snapshot_set "$w"; fi
     if [[ " $sel " == *" yay "* && "$YAY" != yes ]]; then YAY=yes; install_yay; fi
-    [[ " $sel " != *" yay "* ]] && YAY=no
+    if [[ " $sel " != *" yay "* ]]; then
+        if [[ "$YAY" == yes ]] && command -v yay > /dev/null; then
+            if ui_confirm "Remove yay too? (Apps you got from the AUR stay installed, but stop getting updates.)" n; then
+                local yp; yp=$(pacman -Qqo "$(command -v yay)" 2> /dev/null) || yp=""
+                if [[ -n "$yp" ]] && sudo pacman -Rns --noconfirm "$yp"; then ok "yay removed."; else warn "Couldn't remove yay."; fi
+            else
+                info "yay stays installed (and 'waterbear update' keeps updating your AUR apps with it)."
+            fi
+        fi
+        YAY=no
+    fi
     state_save; ui_pause
 }
 
@@ -876,10 +947,11 @@ case "${1:-menu}" in
               scheme_load "$SCHEME"; dark_set "$v" ;;
     bar)      state_load; BAR="${2:-$(pick_bar)}"
               [[ "$BAR" =~ ^(dashboard|islands|terminal|none)$ ]] || die "Unknown bar '$BAR'."
+              if [[ "$BAR" != none && "$DESKTOP" == yes ]]; then ensure_pkg waybar; fi
               state_save; apply_all; ok "Bar: $BAR" ;;
     shell)    state_load; v="${2:-$(pick_shell)}" || exit 0
               [[ "$v" =~ ^(bash|fish)$ ]] || die "Unknown shell '$v' (bash or fish)."
-              USER_SHELL="$v"; [[ "$v" == fish && "$DESKTOP" == yes ]] && ! pkg_installed fish && { need_sudo; pac fish; }
+              USER_SHELL="$v"; if [[ "$v" == fish && "$DESKTOP" == yes ]]; then ensure_pkg fish; fi
               state_save; apply_all; ok "Shell: $USER_SHELL" ;;
     apps)     state_load; $INTERACTIVE || die "This needs gum and a terminal."; scheme_load "$SCHEME"; ui_colors; menu_install ;;
     update)   state_load; waterbear_update ;;

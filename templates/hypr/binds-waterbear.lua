@@ -13,17 +13,17 @@ local function key(combo) return mainMod .. " + " .. combo end
 ---- APPS -----
 ---------------
 hl.bind(key("Return"),         hl.dsp.exec_cmd(terminal))
-hl.bind(key("SHIFT + Return"), hl.dsp.exec_cmd(bin .. "dropterm.sh"))                -- dropdown terminal
+hl.bind(key("SHIFT + Return"), hl.dsp.exec_cmd(bin .. "waterbear-dropterm"))                -- dropdown terminal
 hl.bind(key("B"),              hl.dsp.exec_cmd(browser))
 hl.bind(key("E"),              hl.dsp.exec_cmd(files))
 hl.bind(key("D"),              hl.dsp.exec_cmd("pkill -x rofi || rofi -show drun"))
 hl.bind(key("ALT + C"),        hl.dsp.exec_cmd("pkill -x rofi || rofi -show calc -modi calc -no-show-match -no-sort"))
-hl.bind(key("S"),              hl.dsp.exec_cmd(bin .. "rofi-websearch.sh"))          -- web search (Google / DuckDuckGo)
+hl.bind(key("S"),              hl.dsp.exec_cmd(bin .. "waterbear-websearch"))          -- web search (Google / DuckDuckGo)
 hl.bind(key("ALT + E"),        hl.dsp.exec_cmd("pkill -x rofi || rofi -modi emoji -show emoji"))
-hl.bind(key("ALT + V"),        hl.dsp.exec_cmd(bin .. "clipboard.sh"))               -- clipboard history
+hl.bind(key("ALT + V"),        hl.dsp.exec_cmd(bin .. "waterbear-clipboard"))               -- clipboard history
 hl.bind(key("H"),              hl.dsp.exec_cmd("kitty --class keyhelp -e waterbear shortcuts"))
-hl.bind(key("SHIFT + K"),      hl.dsp.exec_cmd(bin .. "keybind-search.sh"))
-hl.bind(key("I"),              hl.dsp.exec_cmd(bin .. "status.sh"))                  -- time/battery/wifi popup
+hl.bind(key("SHIFT + K"),      hl.dsp.exec_cmd(bin .. "waterbear-keybind-search"))
+hl.bind(key("I"),              hl.dsp.exec_cmd(bin .. "waterbear-status"))                  -- time/battery/wifi popup
 hl.bind(key("W"),              hl.dsp.exec_cmd("pkill -SIGUSR1 -x waybar || " .. bin .. "waterbear-bar"))  -- show/hide the bar
 
 -----------------
@@ -90,18 +90,18 @@ hl.bind(key("SHIFT + U"), hl.dsp.window.move({ workspace = "special:scratchpad",
 ---- SCREENSHOTS ----
 ---------------------
 -- Saved to ~/Pictures/Screenshots and copied to the clipboard
-hl.bind(key("Print"),                hl.dsp.exec_cmd(bin .. "screenshot.sh full"))
-hl.bind(key("SHIFT + Print"),        hl.dsp.exec_cmd(bin .. "screenshot.sh area"))
-hl.bind("ALT + Print",               hl.dsp.exec_cmd(bin .. "screenshot.sh window"))
-hl.bind(key("SHIFT + S"),            hl.dsp.exec_cmd(bin .. "screenshot.sh edit"))      -- area → swappy
-hl.bind(key("CTRL + Print"),         hl.dsp.exec_cmd(bin .. "screenshot.sh delay 5"))
-hl.bind(key("CTRL + SHIFT + Print"), hl.dsp.exec_cmd(bin .. "screenshot.sh delay 10"))
+hl.bind(key("Print"),                hl.dsp.exec_cmd(bin .. "waterbear-screenshot full"))
+hl.bind(key("SHIFT + Print"),        hl.dsp.exec_cmd(bin .. "waterbear-screenshot area"))
+hl.bind("ALT + Print",               hl.dsp.exec_cmd(bin .. "waterbear-screenshot window"))
+hl.bind(key("SHIFT + S"),            hl.dsp.exec_cmd(bin .. "waterbear-screenshot edit"))      -- area → swappy
+hl.bind(key("CTRL + Print"),         hl.dsp.exec_cmd(bin .. "waterbear-screenshot delay 5"))
+hl.bind(key("CTRL + SHIFT + Print"), hl.dsp.exec_cmd(bin .. "waterbear-screenshot delay 10"))
 
 ----------------
 ---- SYSTEM ----
 ----------------
 hl.bind("CTRL + ALT + L",      hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
-hl.bind("CTRL + ALT + P",      hl.dsp.exec_cmd(bin .. "powermenu.sh"))
+hl.bind("CTRL + ALT + P",      hl.dsp.exec_cmd(bin .. "waterbear-powermenu"))
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"))
 hl.bind(key("SHIFT + N"),      hl.dsp.exec_cmd("swaync-client -t -sw"))                -- notification panel
 hl.bind(key("N"),              hl.dsp.exec_cmd("pkill -x hyprsunset || hyprsunset -t 4500"))  -- night light
