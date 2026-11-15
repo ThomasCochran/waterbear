@@ -222,18 +222,6 @@ hex_to_unit() {  # ff8800 -> "1.0000 0.5333 0.0000"
         'BEGIN { printf "%.4f %.4f %.4f", r / 255, g / 255, b / 255 }'
 }
 
-# Your own picture as the background (WALLPAPER=picture): scaled to cover the screen
-picture_svg() {  # picture_svg FILE W H
-    local ext="${1##*.}"
-    cp "$1" "$WALL_DIR/picture-src.$ext"
-    cat > "$WALL_DIR/wall.svg" << SVG
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="$2" height="$3" viewBox="0 0 $2 $3">
-  <rect width="$2" height="$3" fill="#$P_BG"/>
-  <image xlink:href="picture-src.$ext" href="picture-src.$ext" x="0" y="0" width="$2" height="$3" preserveAspectRatio="xMidYMid slice"/>
-</svg>
-SVG
-}
-
 # Your own image wins over the bundled waterbear: ~/.config/waterbear/logo.svg / .png / .jpg
 logo_source() {
     local f
@@ -242,24 +230,31 @@ logo_source() {
     done
 }
 
-wallpaper_generate() {
-    rm -rf "$WALL_DIR"; mkdir -p "$WALL_DIR"
-    case "$WALLPAPER" in grid|orbit|logo|picture) ;; *) return 0 ;; esac
-    if [[ "$WALLPAPER" == picture && ! -f "$WALL_IMAGE" ]]; then
-        warn "Your background picture is missing ($WALL_IMAGE); using the solid background."; return 0
-    fi
-    command -v rsvg-convert > /dev/null || { warn "rsvg-convert missing (sudo pacman -S librsvg); using the solid background."; return 0; }
-    local w h; read -r w h <<< "$(screen_size)"
-    if [[ "$WALLPAPER" == picture ]]; then
-        picture_svg "$WALL_IMAGE" "$w" "$h"
-    elif [[ "$WALLPAPER" == logo ]]; then
-        # Gradient map: the image's darkest shade becomes the theme background, white becomes the accent
-        local src ext r1 g1 b1 r2 g2 b2
-        src=$(logo_source); ext="${src##*.}"
-        cp "$src" "$WALL_DIR/logo-src.$ext"
-        read -r r1 g1 b1 <<< "$(hex_to_unit "$P_BG")"
-        read -r r2 g2 b2 <<< "$(hex_to_unit "$P_RAIN")"
-        cat > "$WALL_DIR/wall.svg" << SVG
+# Draws one background: wallpaper_draw KIND PICTURE W H NAME -> $WALL_DIR/NAME.png (returns 1 if it couldn't)
+#   KIND: solid | picture (PICTURE = the file) | logo | grid | orbit
+wallpaper_draw() {
+    local kind="$1" img="$2" w="$3" h="$4" name="$5" svg="$WALL_DIR/$5.svg" src ext
+    case "$kind" in
+        solid)
+            echo "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$w\" height=\"$h\"><rect width=\"$w\" height=\"$h\" fill=\"#$P_BG\"/></svg>" > "$svg" ;;
+        picture)   # your own picture, scaled to cover the screen
+            [[ -f "$img" ]] || { warn "Your background picture is missing ($img); using the solid background."; return 1; }
+            ext="${img##*.}"; cp "$img" "$WALL_DIR/$name-src.$ext"
+            cat > "$svg" << SVG
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="$w" height="$h" viewBox="0 0 $w $h">
+  <rect width="$w" height="$h" fill="#$P_BG"/>
+  <image xlink:href="$name-src.$ext" href="$name-src.$ext" x="0" y="0" width="$w" height="$h" preserveAspectRatio="xMidYMid slice"/>
+</svg>
+SVG
+            ;;
+        logo)
+            # Gradient map: the image's darkest shade becomes the theme background, white becomes the accent
+            local r1 g1 b1 r2 g2 b2
+            src=$(logo_source); ext="${src##*.}"
+            cp "$src" "$WALL_DIR/$name-src.$ext"
+            read -r r1 g1 b1 <<< "$(hex_to_unit "$P_BG")"
+            read -r r2 g2 b2 <<< "$(hex_to_unit "$P_RAIN")"
+            cat > "$svg" << SVG
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="$w" height="$h" viewBox="0 0 $w $h">
   <defs>
     <filter id="map" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
@@ -272,14 +267,42 @@ wallpaper_generate() {
     </filter>
   </defs>
   <rect width="$w" height="$h" fill="#$P_BG"/>
-  <image xlink:href="logo-src.$ext" href="logo-src.$ext" x="0" y="0" width="$w" height="$h" preserveAspectRatio="xMidYMid meet" filter="url(#map)"/>
+  <image xlink:href="$name-src.$ext" href="$name-src.$ext" x="0" y="0" width="$w" height="$h" preserveAspectRatio="xMidYMid meet" filter="url(#map)"/>
 </svg>
 SVG
-    else
-        render "wallpapers/$WALLPAPER.svg" "$WALL_DIR/wall.svg"
-        sed -i "s/@@W@@/$w/; s/@@H@@/$h/" "$WALL_DIR/wall.svg"
+            ;;
+        grid|orbit)
+            render "wallpapers/$kind.svg" "$svg"
+            sed -i "s/@@W@@/$w/; s/@@H@@/$h/" "$svg" ;;
+        *)  return 1 ;;
+    esac
+    (cd "$WALL_DIR" && rsvg-convert "$name.svg" -o "$name.png") || { warn "Couldn't draw the $kind background; using the solid one."; rm -f "$WALL_DIR/$name.png"; return 1; }
+}
+
+# The main background is wallpaper.png. A monitor with its own background (MON_WALL) gets mon-N.png, and
+# a line "description<TAB>mon-N.png" in the file "monitors" (read by bin/waterbear-wallpaper and the lock screen).
+wallpaper_generate() {
+    rm -rf "$WALL_DIR"; mkdir -p "$WALL_DIR"
+    local own=false; mon_wall_parse
+    (( ${#MW_DESC[@]} )) && own=true
+    case "$WALLPAPER" in
+        grid|orbit|logo|picture) ;;
+        cmatrix|cava) return 0 ;;                 # a live background: one for every monitor
+        *) $own || return 0 ;;
+    esac
+    command -v rsvg-convert > /dev/null || { warn "rsvg-convert missing (sudo pacman -S librsvg); using the solid background."; return 0; }
+    local w h i
+    if [[ "$WALLPAPER" != solid ]]; then
+        read -r w h <<< "$(screen_size)"
+        wallpaper_draw "$WALLPAPER" "$WALL_IMAGE" "$w" "$h" wallpaper || true
     fi
-    (cd "$WALL_DIR" && rsvg-convert wall.svg -o wallpaper.png) || { warn "Couldn't draw the wallpaper; using the solid background."; rm -f "$WALL_DIR/wallpaper.png"; }
+    for i in "${!MW_DESC[@]}"; do
+        read -r w h <<< "$(mon_pixels "${MW_DESC[$i]}")"
+        if wallpaper_draw "${MW_KIND[$i]}" "${MW_IMG[$i]}" "$w" "$h" "mon-$i"; then
+            printf '%s\t%s\n' "${MW_DESC[$i]}" "mon-$i.png" >> "$WALL_DIR/monitors"
+        fi
+    done
+    return 0
 }
 
 write_wallpaper_configs() {
@@ -288,20 +311,20 @@ write_wallpaper_configs() {
     # Colors for the runtime scripts (live wallpaper, screensaver)
     printf 'P_BG=%s\nP_FG=%s\nP_A=%s\nP_B=%s\nP_RAIN=%s\n' "$P_BG" "$P_FG" "$P_A" "$P_B" "$P_RAIN" > "$cache/palette.sh"
     render cava/wallpaper.conf "$cache/cava-wallpaper.conf"
-    {
-        echo "# ~/.config/hypr/hyprpaper.conf — generated by Waterbear"
-        echo "splash = false"
-        echo "ipc = true"
-        echo "wallpaper {"
-        echo "    monitor ="
-        echo "    path = $WALL_DIR/wallpaper.png"
-        echo "    fit_mode = cover"
-        echo "}"
-    } > "$HOME/.config/hypr/hyprpaper.conf"
+    # (~/.config/hypr/hyprpaper.conf is written by bin/waterbear-wallpaper each time it starts hyprpaper)
     # Lock screen: blurred, dimmed copy of the wallpaper (static wallpapers only)
-    if [[ "$LOCK_BG" == wallpaper && -f "$WALL_DIR/wallpaper.png" ]]; then
-        sed -i "/^background {/,/^}/ s|^    color = .*|&\n    path = $WALL_DIR/wallpaper.png\n    blur_passes = 3\n    blur_size = 8\n    brightness = 0.55|" "$HOME/.config/hypr/hyprlock.conf"
+    [[ "$LOCK_BG" == wallpaper ]] || return 0
+    local lock="$HOME/.config/hypr/hyprlock.conf" look="blur_passes = 3\n    blur_size = 8\n    brightness = 0.55" d f
+    if [[ -f "$WALL_DIR/wallpaper.png" ]]; then
+        sed -i "/^background {/,/^}/ s|^    color = .*|&\n    path = $WALL_DIR/wallpaper.png\n    $look|" "$lock"
     fi
+    [[ -s "$WALL_DIR/monitors" ]] || return 0
+    # A monitor's own background goes on top of the one for every monitor (which moves one layer down)
+    sed -i "/^background {/,/^}/ s|^    color = .*|&\n    zindex = -2|" "$lock"
+    while IFS=$'\t' read -r d f; do
+        printf '\n# %s has its own background\nbackground {\n    monitor = desc:%s\n    color = rgba(%sff)\n    path = %s\n    %b\n}\n' \
+            "$d" "$d" "$P_BG" "$WALL_DIR/$f" "$look" >> "$lock"
+    done < "$WALL_DIR/monitors"
 }
 
 # Folder icons in your theme's colors: Papirus, with its blue folders recolored to the accent.

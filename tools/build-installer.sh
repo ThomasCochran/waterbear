@@ -23,7 +23,7 @@ bash "$tmp/install.sh" "$@"
 exit $?
 __WATERBEAR_PAYLOAD__
 HEADER
-tar -czf - --exclude=.git --exclude=dist --exclude=ideas.txt --exclude=PKGBUILD --exclude=src --exclude=pkg --exclude="*.pkg.tar.*" -C "$ROOT" . | base64
+tar -czf - --exclude=.git --exclude=dist --exclude=ideas.txt --exclude=PKGBUILD --exclude=./aur --exclude=src --exclude=pkg --exclude="*.pkg.tar.*" -C "$ROOT" . | base64
 } > "$OUT"
 chmod +x "$OUT"
 echo "Built $OUT ($(du -h "$OUT" | cut -f1))"

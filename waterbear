@@ -226,15 +226,58 @@ st_lock_bg() {
 pick_wallpaper() { ui_steps st_wallpaper st_picture st_live_battery st_lock_bg; }
 
 wallpaper_pkgs() {  # packages the chosen background needs
+    local p=""
     case "$WALLPAPER" in
-        grid|orbit|logo|picture) echo "hyprpaper librsvg" ;;
-        cmatrix)                 echo "cmatrix" ;;
-        cava)                    echo "cava" ;;
+        grid|orbit|logo|picture) p="hyprpaper librsvg" ;;
+        cmatrix)                 p="cmatrix" ;;
+        cava)                    p="cava" ;;
     esac
+    if [[ -n "$MON_WALL" && "$p" != *hyprpaper* ]]; then p+=" hyprpaper librsvg"; fi   # a monitor with its own background
+    echo "$p"
+}
+
+pick_mon_wallpaper() {  # pick_mon_wallpaper DESCRIPTION NAME — one monitor's own background
+    local cur kind img=""
+    cur=$(mon_wall_kind "$1"); cur="${cur%% *}"
+    kind=$(ui_pick "Background on $2  (your theme stays the same)" "${cur:-same}" \
+        "same         whatever the other monitors show::same" \
+        "solid        your theme's background color::solid" \
+        "picture      your own picture::picture" \
+        "grid         synthwave grid horizon, in your theme's colors::grid" \
+        "orbit        a ringed planet, in your theme's colors::orbit" \
+        "logo         the waterbear logo, in your theme's colors::logo") || return 1
+    if [[ "$kind" == picture ]]; then
+        img=$(pick_picture) || return 1
+        img=$(picture_keep "$img")
+    fi
+    mon_wall_set "$1" "$kind" "$img"
 }
 
 cmd_background() {
-    pick_wallpaper || return 0
+    # With more than one monitor: the background for all of them, or one monitor's own
+    local -a mdesc=() mname=() opts=()
+    local d p m w i own target="@all"
+    while IFS=$'\t' read -r d p m w; do
+        [[ -n "$d" ]] || continue
+        mdesc+=("$d"); mname+=("$m ($p)")
+    done < <(mon_connected)
+    if (( ${#mdesc[@]} > 1 )) || [[ -n "$MON_WALL" ]]; then
+        local live=""
+        [[ "$WALLPAPER" == cmatrix || "$WALLPAPER" == cava ]] && live="  (not shown while the main background is a live one)"
+        opts=("Every monitor     $WALLPAPER · what a monitor shows unless it has its own::@all"
+              "-- One monitor's own background$live")
+        for i in "${!mdesc[@]}"; do
+            own=$(mon_wall_kind "${mdesc[$i]}")
+            opts+=("$(printf '%-17.17s' "${mname[$i]}") ${own:-same as the rest}::$i")
+        done
+        [[ -n "$MON_WALL" ]] && opts+=("Clear             every monitor shows the same again::@clear")
+        target=$(ui_pick "Background for" "@all" "${opts[@]}") || return 0
+    fi
+    case "$target" in
+        @all)   pick_wallpaper || return 0 ;;
+        @clear) MON_WALL="" ;;
+        *)      pick_mon_wallpaper "${mdesc[$target]}" "${mname[$target]}" || return 0 ;;
+    esac
     local need; need=$(wallpaper_pkgs)
     # shellcheck disable=SC2086
     if [[ -n "$need" && "$DESKTOP" == yes ]]; then ensure_pkg $need; fi
@@ -687,7 +730,7 @@ cmd_setup() {
 # ---------------------------------------------------------------------------
 lbl_theme()  { echo "Theme        $SCHEME${ACCENT:+ ($ACCENT)}"; }
 lbl_dark()   { echo "Dark mode    $([[ $DARK_MODE == yes ]] && echo on || echo "off (light)")"; }
-lbl_wall()   { echo "Background   $WALLPAPER$([[ $WALLPAPER == picture && -n $WALL_IMAGE ]] && echo " ($(basename "$WALL_IMAGE"))") · lock screen: $LOCK_BG"; }
+lbl_wall()   { echo "Background   $WALLPAPER$([[ $WALLPAPER == picture && -n $WALL_IMAGE ]] && echo " ($(basename "$WALL_IMAGE"))") · lock screen: $LOCK_BG$([[ -n $MON_WALL ]] && echo " · some monitors have their own")"; }
 lbl_bar()    { echo "Status bar   $BAR"; }
 lbl_prompt() { echo "Prompt       $PROMPT"; }
 lbl_shell()  { echo "Shell        $USER_SHELL"; }

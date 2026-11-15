@@ -17,7 +17,7 @@ Named after the tardigrade (a.k.a. waterbear): tiny, and nearly impossible to ki
 | | |
 |---|---|
 | **Name** | Waterbear |
-| **Version** | 1.4.1 |
+| **Version** | 1.4.2 |
 | **Author** | Thomas Cochran ([@ThomasCochran](https://github.com/ThomasCochran)) |
 | **Repository** | https://github.com/ThomasCochran/waterbear |
 | **Platform** | Arch Linux + Hyprland |
@@ -212,7 +212,9 @@ If files in `~/.local/share/waterbear` were changed by hand, the update offers t
 - **Shell:** bash or fish in your terminals (fish gets themed highlighting, plus the same prompt, aliases
   and fastfetch). Your login shell stays bash, since that's what starts Hyprland on tty1
 - **Backgrounds:** solid color, your own picture, Grid horizon, Orbit, the waterbear logo (drawn in your theme's colors),
-  or live ones: cmatrix rain or cava sound bars running behind your windows (solid on battery by default)
+  or live ones: cmatrix rain or cava sound bars running behind your windows (solid on battery by default).
+  With more than one monitor, each can have its own picture or drawing (same theme on all of them): the
+  Background menu then asks which monitor. Monitors you don't set show the main background
 - **Status bars:** Dashboard, Islands, Terminal (each with a system tray), or none
 - **Login:** text on tty1, hyprlock as the login screen (one user), or the tuigreet greeter (any number of users)
 - **Lock screen** (hyprlock) and an optional **screensaver** (cmatrix or a big terminal clock)
@@ -267,6 +269,9 @@ wallpapers/          the bundled waterbear artwork (black and white, recolored p
 bin/                 helper scripts (screenshots, clipboard, power menu, clock, screensaver, steam setup…)
 system/              snapshot script/service, login screen config
 tools/build-installer.sh   bundles everything into dist/Installer.sh
+tools/check.sh       checks to run before a commit (scripts parse, names, versions, every theme through every template)
+PKGBUILD             local package, built from your clone (makepkg -si)
+aur/ + tools/aur-release.sh   the AUR package (downloads a tagged release) and the script that prepares it
 ```
 
 ## Adding a color scheme

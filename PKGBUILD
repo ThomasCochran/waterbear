@@ -5,7 +5,7 @@
 # Then run `waterbear` as your normal user; install the desktop from: Desktop → Install.
 
 pkgname=waterbear
-pkgver=1.4.1   # keep the same as the VERSION file
+pkgver=1.4.2   # keep the same as the VERSION file
 pkgrel=1
 pkgdesc="An Arch + Hyprland setup: themed, keyboard-driven desktop with switchable color schemes and snapshots"
 arch=('any')
@@ -28,7 +28,7 @@ package() {
     tar -C "$startdir" -cf - \
         --exclude=.git --exclude=.gitignore --exclude=dist \
         --exclude=src --exclude=pkg --exclude='*.pkg.tar.*' \
-        --exclude=PKGBUILD --exclude=ideas.txt \
+        --exclude=PKGBUILD --exclude=./aur --exclude=ideas.txt \
         . | tar -C "$dest" -xf -
 
     chmod 755 "$dest/waterbear" "$dest/install.sh" "$dest"/bin/*

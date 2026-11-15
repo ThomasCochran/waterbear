@@ -1,0 +1,36 @@
+# Maintainer: Thomas Cochran <https://github.com/ThomasCochran>
+#
+# The AUR package for Waterbear (yay -S waterbear). It downloads a tagged release from GitHub.
+# Don't edit pkgver or sha256sums by hand: tools/aur-release.sh fills them in for the version in VERSION.
+# (The PKGBUILD one folder up is the local one: it builds from the files in your clone.)
+
+pkgname=waterbear
+pkgver=1.4.1
+pkgrel=1
+pkgdesc="An Arch + Hyprland setup: themed, keyboard-driven desktop with switchable color schemes and snapshots"
+arch=('any')
+url="https://github.com/ThomasCochran/waterbear"
+license=('GPL-3.0-only')
+depends=('bash' 'git' 'gum' 'fzf' 'sudo')
+optdepends=(
+    'hyprland: the desktop Waterbear sets up (installed by `waterbear setup`)'
+    'yay: AUR apps (Waterbear offers to install it when an app needs it)'
+    'snapper: btrfs snapshots (installed by `waterbear setup`)'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    cd "$srcdir/$pkgname-$pkgver"
+    local dest="$pkgdir/usr/share/$pkgname"
+    install -dm755 "$dest"
+
+    # What the tool needs to run (not the packaging and build files)
+    cp -a waterbear install.sh VERSION README.md LICENSE bin lib schemes system templates wallpapers "$dest/"
+    chmod 755 "$dest/waterbear" "$dest/install.sh" "$dest"/bin/*
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+
+    # `waterbear` command on the PATH (it finds its files through the symlink)
+    install -dm755 "$pkgdir/usr/bin"
+    ln -s "/usr/share/$pkgname/waterbear" "$pkgdir/usr/bin/waterbear"
+}

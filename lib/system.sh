@@ -306,7 +306,7 @@ wb_self_update() {
     local out
     # Installed as a package (makepkg): the files belong to root and pacman, so they're updated the same way
     if [[ ! -w "$WB_HOME" ]]; then
-        WB_UPDATE_ERR="Waterbear is installed as a package ($WB_HOME), so it's updated like one: in your clone, run  git pull && makepkg -si"
+        WB_UPDATE_ERR="Waterbear is installed as a package ($WB_HOME), so it's updated like one: with your AUR helper (yay -Syu), or in your clone:  git pull && makepkg -si"
         return 2
     fi
     if [[ -d "$WB_HOME/.git" ]]; then
@@ -514,8 +514,8 @@ autoupdate_once() {  # autoupdate_once TRIES
 
     if [[ ! -w "$WB_HOME" ]]; then   # a package install can't replace itself: say so once, don't keep offering
         if [[ "$AU_ASKED" != "$remote" ]]; then
-            au_log "$remote is out. Waterbear is installed as a package: update it in your clone with  git pull && makepkg -si"
-            wb_notify normal "Waterbear $remote is available" "You have $WB_VERSION. It's installed as a package: git pull && makepkg -si"
+            au_log "$remote is out. Waterbear is installed as a package: update it with your AUR helper (yay -Syu), or in your clone with  git pull && makepkg -si"
+            wb_notify normal "Waterbear $remote is available" "You have $WB_VERSION. It's installed as a package: yay -Syu, or git pull && makepkg -si"
             AU_ASKED="$remote"
         fi
         return 0

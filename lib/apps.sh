@@ -422,12 +422,16 @@ webapp_write() {  # webapp_write NAME URL SLUG — the launcher entry for a web 
     [[ -f "/usr/share/icons/Papirus/64x64/apps/$slug.svg" ]] && icon="$slug"
     f="$WEBAPP_DIR/waterbear-webapp-$slug.desktop"
     mkdir -p "$WEBAPP_DIR"
+    # The full path of the waterbear command: ~/.local/bin isn't on the desktop's PATH. That link is only
+    # there once the desktop is installed; before that it's the system-wide command (from install.sh or the package).
+    local wb="$WB_BIN/waterbear"
+    [[ -x "$wb" ]] || wb=$(command -v waterbear 2> /dev/null) || wb="$WB_HOME/waterbear"
     cat > "$f" << DESKTOP
 [Desktop Entry]
 Type=Application
 Name=$name
 Comment=Web app: $url (added in Waterbear → Install → Web apps)
-Exec=$(exec_quote "$WB_BIN/waterbear") webapp-open $(exec_quote "$url")
+Exec=$(exec_quote "$wb") webapp-open $(exec_quote "$url")
 Icon=$icon
 Categories=Network;WebBrowser;
 X-Waterbear-URL=$url

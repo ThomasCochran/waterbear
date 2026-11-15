@@ -3,6 +3,8 @@
 # Saved in state.conf (monitors are matched by their description, so swapping cables doesn't matter):
 #   MONITORS="desc|x;desc|x"   left to right, with each one's x position in pixels
 #   MON_WS="1-5;6-10"          workspaces for each monitor, same order (empty = no rule)
+#   MON_WALL="desc|kind|picture;..."   monitors with a background of their own (the rest show the main one);
+#                              kind = solid | picture | grid | orbit | logo, picture = the file for kind "picture"
 # Written to ~/.config/hypr/monitors.lua, which hyprland.lua loads.
 
 WB_MAX_WS=10   # the keybinds cover workspaces 1-10
@@ -13,6 +15,48 @@ mon_connected() {
     hyprctl monitors all -j 2> /dev/null | jq -r '.[] |
         (if (.transform % 2) == 1 then .height else .width end) as $w |
         "\(.description)\t\(.name)\t\(.model // .description)\t\(($w / .scale) | round)"' 2> /dev/null || true
+}
+
+# A monitor's size in pixels, "W H" (the biggest monitor's size when it isn't connected right now)
+mon_pixels() {  # mon_pixels DESCRIPTION
+    local s=""
+    command -v hyprctl > /dev/null && s=$(hyprctl monitors all -j 2> /dev/null | jq -r --arg d "$1" '.[] | select(.description == $d) |
+        if (.transform % 2) == 1 then "\(.height) \(.width)" else "\(.width) \(.height)" end' 2> /dev/null | head -n1)
+    if [[ "$s" =~ ^[1-9][0-9]*\ [1-9][0-9]*$ ]]; then echo "$s"; else screen_size; fi
+}
+
+# Monitors with their own background, as arrays: MW_DESC[] MW_KIND[] MW_IMG[]
+mon_wall_parse() {
+    MW_DESC=(); MW_KIND=(); MW_IMG=()
+    local IFS=';' e d k p
+    local -a items=()
+    read -ra items <<< "$MON_WALL"
+    for e in "${items[@]}"; do
+        IFS='|' read -r d k p <<< "$e"
+        [[ -n "$d" && "$k" =~ ^(solid|picture|grid|orbit|logo)$ ]] || continue
+        MW_DESC+=("$d"); MW_KIND+=("$k"); MW_IMG+=("$p")
+    done
+}
+
+mon_wall_kind() {  # mon_wall_kind DESCRIPTION -> that monitor's own background ("" = it shows the main one)
+    mon_wall_parse
+    local i; for i in "${!MW_DESC[@]}"; do
+        if [[ "${MW_DESC[$i]}" == "$1" ]]; then
+            echo "${MW_KIND[$i]}$([[ "${MW_KIND[$i]}" == picture ]] && echo " (${MW_IMG[$i]##*/})")"; return 0
+        fi
+    done
+    return 0
+}
+
+mon_wall_set() {  # mon_wall_set DESCRIPTION KIND [PICTURE]   (KIND "same" = no own background any more)
+    mon_wall_parse
+    local out="" i
+    for i in "${!MW_DESC[@]}"; do
+        [[ "${MW_DESC[$i]}" == "$1" ]] && continue
+        out+="${out:+;}${MW_DESC[$i]}|${MW_KIND[$i]}|${MW_IMG[$i]}"
+    done
+    [[ "$2" == same ]] || out+="${out:+;}$1|$2|${3:-}"
+    MON_WALL="$out"
 }
 
 # Split the saved settings into arrays: MON_DESC[] MON_X[] MON_WSL[]

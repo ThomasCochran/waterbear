@@ -24,7 +24,7 @@ die()  { printf '%s xx%s %s\n' "$c_red" "$c_off" "$1" >&2; exit 1; }
 # Saved settings (~/.config/waterbear/state.conf)
 # ---------------------------------------------------------------------------
 STATE_KEYS=(DESKTOP MENU_KEY DARK_MODE SCHEME ACCENT WALLPAPER WALL_IMAGE LIVE_ON_BATTERY LOCK_BG BAR KEYBINDS PROMPT USER_SHELL SAVER SAVER_ON_BATTERY
-            IDLE_PRESET IDLE_SAVER IDLE_LOCK IDLE_OFF IDLE_SUSPEND LOGIN SNAPPER SNAPPER_WEEKLY FIREWALL FW_PORTS FW_TAGGED YAY APPS MONITORS MON_WS AUTO_UPDATE SEARCH
+            IDLE_PRESET IDLE_SAVER IDLE_LOCK IDLE_OFF IDLE_SUSPEND LOGIN SNAPPER SNAPPER_WEEKLY FIREWALL FW_PORTS FW_TAGGED YAY APPS MONITORS MON_WS MON_WALL AUTO_UPDATE SEARCH
             SEE_FOCUSED SEE_UNFOCUSED SEE_TERM_FOCUSED SEE_TERM_UNFOCUSED)
 
 state_defaults() {
@@ -43,6 +43,7 @@ state_defaults() {
     FW_TAGGED=""    # yes once Waterbear's firewall rules carry its "waterbear" comment (so only those get replaced)
     AUTO_UPDATE=ask   # off | ask (notify at login when GitHub has a newer version) | auto (install it at login)
     MONITORS=""; MON_WS=""   # empty = Hyprland places monitors and workspaces itself
+    MON_WALL=""              # monitors with a background of their own (see lib/monitors.sh)
 }
 
 state_load() {
@@ -53,6 +54,10 @@ state_load() {
     fi
     [[ "$SAVER" == random ]] && SAVER=cmatrix   # "random" was removed
     [[ "$KEYBINDS" =~ ^(waterbear|omarchy|default)$ ]] || KEYBINDS=waterbear
+    if [[ ! "$LOGIN" =~ ^(text|screen|greeter)$ ]]; then
+        warn "LOGIN=\"$LOGIN\" in $WB_STATE isn't a login style (text, screen or greeter). Using: text"
+        LOGIN=text
+    fi
     # Minutes are plain numbers: "08" would be read as (broken) octal, anything else falls back to the default
     local k d
     for k in IDLE_SAVER:4 IDLE_LOCK:5 IDLE_OFF:7 IDLE_SUSPEND:20; do
