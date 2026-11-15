@@ -16,7 +16,9 @@ hl.on("hyprland.start", function()
     -- Login screen: when greetd started this session (an automatic login), lock with hyprlock before
     -- anything shows. If hyprlock can't start (it stops within seconds), the session logs out to the
     -- text login instead of staying open and unlocked.
-    hl.exec_cmd([[[ -n "$WATERBEAR_LOCK_ON_START" ] && { s=$(date +%s); hyprlock --immediate-render || [ $(( $(date +%s) - s )) -gt 3 ] || hyprctl dispatch 'hl.dsp.exit()'; }]])
+    -- Use `test`, never `[ … ]`, at the start of exec_cmd: Hyprland reads a leading [...] as exec
+    -- rules (like "[workspace 2] kitty"), so the check gets eaten and the command never runs.
+    hl.exec_cmd([[test -n "$WATERBEAR_LOCK_ON_START" && { s=$(date +%s); hyprlock --immediate-render || test $(( $(date +%s) - s )) -gt 3 || hyprctl dispatch 'hl.dsp.exit()'; }]])
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
     -- Dark / light mode for GTK apps and anything that follows the system theme (menu → Look & feel → Dark mode)
     hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme @@COLOR_SCHEME@@")
@@ -28,7 +30,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("hypridle")                                 -- idle lock / screen off / suspend
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
-    hl.exec_cmd("[ -x ~/.local/bin/waterbear-weekly-snapshot ] && ~/.local/bin/waterbear-weekly-snapshot")  -- weekly snapshot (if enabled)
+    hl.exec_cmd("test -x ~/.local/bin/waterbear-weekly-snapshot && ~/.local/bin/waterbear-weekly-snapshot")  -- weekly snapshot (if enabled)
     hl.exec_cmd("~/.local/bin/waterbear autoupdate")               -- check GitHub for a newer Waterbear (menu → Auto-update)
     hl.exec_cmd("kitty")                                    -- open a terminal on login (shows fastfetch, like every new one)
 end)
@@ -65,18 +67,18 @@ hl.config({
         active_opacity   = @@OP_ACTIVE@@,
         inactive_opacity = @@OP_INACTIVE@@,
 
-        -- Outer neon halo: a shadow in the accent color instead of a dark one
+        -- Outer neon halo: a shadow in the accent color instead of a dark one (a plain shadow with GLOW="soft" themes)
         shadow = {
             enabled      = true,
             range        = 14,
             render_power = 2,
-            color        = 0x55@@A@@,   -- 0xAARRGGBB
+            color        = 0x@@SHADOW@@,   -- 0xAARRGGBB
             color_inactive = 0x00000000,
         },
 
         -- Inner glow (new in 0.55)
         glow = {
-            enabled      = true,
+            enabled      = @@GLOW_ON@@,
             range        = 8,
             render_power = 3,
             color        = 0x33@@B@@,
@@ -159,7 +161,7 @@ hl.gesture({
 require("binds")
 
 -- Waterbear menu (every keybind set; turn it off in: menu → Keyboard)
-hl.bind("SUPER + ALT + space", hl.dsp.exec_cmd("kitty --class waterbear-menu -e waterbear"))   -- @@MENU_KEY@@
+hl.bind("SUPER + ALT + space", hl.dsp.exec_cmd("kitty --class waterbear-menu -e ~/.local/bin/waterbear"))   -- @@MENU_KEY@@
 
 ----------------------
 ---- WINDOW RULES ----
