@@ -595,3 +595,81 @@ cmd_autoupdate() {  # cmd_autoupdate [--once|--later]
         sleep "$WB_AUTO_EVERY"
     done
 }
+
+# ---------- Network (Wi-Fi) ----------
+# The same steps as the bar's Wi-Fi picker (bin/waterbear-wifi), in the arrow-key menu.
+WIFI_BIN="$WB_HOME/bin/waterbear-wifi"
+
+lbl_net() {
+    local c; c=$("$WIFI_BIN" current 2> /dev/null)
+    echo "Network      $([[ -n "$c" ]] && echo "Wi-Fi: $c" || echo "not on Wi-Fi") · pick a network"
+}
+
+wifi_password() {  # wifi_password SSID -> prints what you typed; fails on esc
+    gum input --password --header "Password for $1  (enter = ok, esc = back)"
+}
+
+wifi_join() {  # wifi_join SSID SECURITY
+    local ssid="$1" sec="$2" pw="" out
+    if [[ "$sec" == *802.1X* ]]; then
+        warn "$ssid needs a username and certificate (WPA Enterprise / 802.1X)."
+        info "For eduroam use: waterbear-eduroam. For anything else, NetworkManager's own screen does it."
+        ui_confirm "Open that now (nmtui)?" y && nmtui-connect "$ssid"
+        return 0
+    fi
+    if [[ "$sec" != "--" ]] && ! "$WIFI_BIN" known "$ssid"; then
+        pw=$(wifi_password "$ssid") || return 0
+    fi
+    while true; do
+        info "Connecting to $ssid…"
+        if out=$(WIFI_PASSWORD="$pw" "$WIFI_BIN" connect "$ssid"); then
+            ok "Connected to $ssid."; ui_pause; return 0
+        fi
+        warn "Couldn't connect to $ssid: ${out##*$'\n'}"
+        [[ "$sec" == "--" ]] && { ui_pause; return 1; }
+        ui_confirm "Try again with a password?" y || return 1
+        pw=$(wifi_password "$ssid") || return 1
+    done
+}
+
+wifi_menu() {
+    local err
+    if ! err=$("$WIFI_BIN" check); then warn "$err"; ui_pause; return 0; fi
+    local scan=auto c
+    while true; do
+        ui_title "Network"
+        if [[ "$("$WIFI_BIN" radio)" != on ]]; then
+            c=$(ui_pick "Wi-Fi is off" on "Turn Wi-Fi on::on") || return 0
+            "$WIFI_BIN" on && ok "Wi-Fi is on. Looking for networks…"; sleep 3; scan=yes; continue
+        fi
+        info "Looking for networks…"
+        local cur items=() nets=() secs=() use sig sec ssid i=0 lbl
+        cur=$("$WIFI_BIN" current)
+        [[ -n "$cur" ]] && items+=("Disconnect from $cur::disconnect")
+        items+=("-- Networks nearby (signal · locked = needs a password)")
+        while IFS=$'\t' read -r use sig sec ssid; do
+            printf -v lbl '%-32s %3s%%  %s' "$ssid" "$sig" "$([[ "$sec" == "--" ]] && echo open || echo locked)"
+            [[ "$use" == "*" ]] && lbl+="  ✓ connected"
+            items+=("$lbl::n$i"); nets+=("$ssid"); secs+=("$sec"); i=$((i + 1))
+        done < <("$WIFI_BIN" list "$scan")
+        (( i == 0 )) && items+=("-- (none found: try Scan again)")
+        items+=("-- " "Hidden network (type its name)::hidden" "Scan again::rescan" "Turn Wi-Fi off::off")
+        scan=auto
+        c=$(ui_pick "Wi-Fi" "$([[ $i -gt 0 ]] && echo n0 || echo rescan)" "${items[@]}") || return 0
+        case "$c" in
+            disconnect) "$WIFI_BIN" disconnect > /dev/null 2>&1 && ok "Disconnected from $cur." || warn "Couldn't disconnect."; ui_pause ;;
+            off)        "$WIFI_BIN" off && ok "Wi-Fi is off."; ui_pause ;;
+            rescan)     scan=yes ;;
+            hidden)     ssid=$(ui_input "Network name" "") || continue
+                        [[ -n "$ssid" ]] || continue
+                        local pw; pw=$(gum input --password --header "Password for $ssid  (empty = none, esc = back)") || continue
+                        info "Connecting to $ssid…"
+                        if WIFI_PASSWORD="$pw" "$WIFI_BIN" connect "$ssid" > /dev/null; then ok "Connected to $ssid."
+                        else warn "Couldn't connect to $ssid."; fi
+                        ui_pause ;;
+            n*)         i="${c#n}"
+                        if [[ "${nets[$i]}" == "$cur" ]]; then ok "You're already on ${nets[$i]}."; ui_pause
+                        else wifi_join "${nets[$i]}" "${secs[$i]}"; fi ;;
+        esac
+    done
+}

@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# waterbear-wifi — pick a Wi-Fi network (NetworkManager). Click the network icon on the bar, or
+# waterbear → System → Network (that menu uses the commands below, so both work the same way).
+#
+#   waterbear-wifi                 the Rofi picker
+#   waterbear-wifi list            nearby networks, one per line: IN_USE<TAB>SIGNAL<TAB>SECURITY<TAB>SSID
+#   waterbear-wifi current         the network you're on (nothing = not on Wi-Fi)
+#   waterbear-wifi radio           on | off
+#   waterbear-wifi on | off        turn Wi-Fi on / off
+#   waterbear-wifi disconnect      leave the current network
+#   waterbear-wifi known SSID      true if NetworkManager already has a saved connection for it
+#   waterbear-wifi connect SSID    connect (a password, when needed, comes in $WIFI_PASSWORD)
+set -o pipefail
+
+check() {  # NetworkManager has to be there and running
+    command -v nmcli > /dev/null || { echo "NetworkManager isn't installed (no nmcli)."; return 1; }
+    nmcli -t general status > /dev/null 2>&1 \
+        || { echo "NetworkManager isn't running: sudo systemctl enable --now NetworkManager"; return 1; }
+}
+
+wifi_dev() { nmcli -t -f DEVICE,TYPE device 2> /dev/null | awk -F: '$2=="wifi"{print $1; exit}'; }
+
+list() {
+    # nmcli -t writes ":" inside a name as "\:", so split on the first three unescaped colons only
+    # (the SSID is last). Hidden networks (no name) are left out; each name is listed once, strongest first.
+    nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list --rescan "${1:-auto}" 2> /dev/null \
+        | sed -E 's/^([^:]*):([^:]*):((\\:|[^:])*):(.*)$/\1\t\2\t\3\t\5/' \
+        | sed -e 's/\\:/:/g' -e 's/\\\\/\\/g' \
+        | awk -F'\t' '$4 != "" { print ($1=="*" ? 1 : 0) "\t" $0 }' \
+        | sort -t$'\t' -k1,1nr -k3,3nr \
+        | awk -F'\t' '!seen[$5]++ { print ($2=="*" ? "*" : "-") "\t" $3 "\t" ($4=="" ? "--" : $4) "\t" $5 }'
+}
+
+current() {
+    nmcli -t -f ACTIVE,SSID device wifi 2> /dev/null \
+        | awk '/^yes:/ { sub(/^yes:/, ""); gsub(/\\:/, ":"); print; exit }'
+}
+
+known() {  # a saved Wi-Fi connection whose network name is $1
+    local name
+    while IFS= read -r name; do
+        [[ "$(nmcli -g 802-11-wireless.ssid connection show "$name" 2> /dev/null)" == "$1" ]] && return 0
+    done < <(nmcli -t -f NAME,TYPE connection show 2> /dev/null | awk -F: '$NF=="802-11-wireless"{sub(/:[^:]*$/, ""); gsub(/\\:/, ":"); print}')
+    return 1
+}
+
+connect() {  # connect SSID  (password in $WIFI_PASSWORD)
+    local ssid="$1" dev; dev=$(wifi_dev)
+    [[ -n "$dev" ]] || { echo "No Wi-Fi card found."; return 1; }
+    if [[ -z "${WIFI_PASSWORD:-}" ]] && known "$ssid"; then
+        nmcli --wait 30 device wifi connect "$ssid" ifname "$dev" 2>&1 && return 0
+        return 1
+    fi
+    local had=no; known "$ssid" && had=yes
+    if [[ -n "${WIFI_PASSWORD:-}" ]]; then
+        nmcli --wait 30 device wifi connect "$ssid" password "$WIFI_PASSWORD" ifname "$dev" 2>&1 && return 0
+    else
+        nmcli --wait 30 device wifi connect "$ssid" ifname "$dev" 2>&1 && return 0
+    fi
+    # A failed first try (wrong password) shouldn't leave a broken saved connection behind
+    [[ "$had" == no ]] && nmcli connection delete id "$ssid" > /dev/null 2>&1
+    return 1
+}
+
+bars() {  # signal % -> icon
+    if   (( $1 >= 75 )); then echo "󰤨"
+    elif (( $1 >= 50 )); then echo "󰤥"
+    elif (( $1 >= 25 )); then echo "󰤢"
+    else                      echo "󰤟"; fi
+}
+secured()    { [[ "$1" != "--" && -n "$1" ]]; }
+enterprise() { [[ "$1" == *802.1X* ]]; }
+
+# ---------- the Rofi picker ----------
+note() { notify-send -a Waterbear "Wi-Fi" "$1" 2> /dev/null || true; }
+ask()  { rofi -dmenu -p "$1" -l 0 "${@:2}" < /dev/null; }
+
+rofi_picker() {
+    pkill -x rofi && exit 0
+    local err; err=$(check) || { note "$err"; exit 1; }
+
+    if [[ "$(nmcli radio wifi)" != enabled ]]; then
+        local c; c=$(printf '%s\n' "󰖩  Turn Wi-Fi on" | rofi -dmenu -i -p "wi-fi is off" -l 1) || exit 0
+        [[ -n "$c" ]] && nmcli radio wifi on && note "Wi-Fi is on. Click the network icon again to pick a network."
+        exit 0
+    fi
+
+    local labels=() kinds=() ssids=() secs=() line use sig sec ssid cur
+    cur=$(current)
+    if [[ -n "$cur" ]]; then labels+=("󰖪  Disconnect from $cur"); kinds+=(disconnect); ssids+=(""); secs+=(""); fi
+    while IFS=$'\t' read -r use sig sec ssid; do
+        line="$(bars "$sig")  $ssid"
+        secured "$sec" && line+="  "
+        [[ "$use" == "*" ]] && line+="  (connected)"
+        labels+=("$line"); kinds+=(net); ssids+=("$ssid"); secs+=("$sec")
+    done < <(list)
+    labels+=("  Hidden network…" "󰑐  Scan again" "󰖪  Turn Wi-Fi off")
+    kinds+=(hidden rescan off); ssids+=("" "" ""); secs+=("" "" "")
+
+    local i
+    i=$(printf '%s\n' "${labels[@]}" | rofi -dmenu -i -p "wi-fi" -format i -l 12) || exit 0
+    [[ "$i" =~ ^[0-9]+$ ]] || exit 0
+    ssid="${ssids[$i]}"; sec="${secs[$i]}"
+    case "${kinds[$i]}" in
+        disconnect) nmcli device disconnect "$(wifi_dev)" > /dev/null 2>&1 && note "Disconnected from $cur." ;;
+        off)        nmcli radio wifi off && note "Wi-Fi is off." ;;
+        rescan)     nmcli device wifi rescan > /dev/null 2>&1; sleep 2; exec "$0" ;;
+        hidden)
+            ssid=$(ask "network name") || exit 0
+            [[ -n "$ssid" ]] || exit 0
+            WIFI_PASSWORD=$(ask "password (empty = none)" -password) || exit 0
+            export WIFI_PASSWORD
+            note "Connecting to $ssid…"
+            if out=$(connect "$ssid"); then note "Connected to $ssid."; else note "Couldn't connect to $ssid. ${out##*$'\n'}"; fi ;;
+        net)
+            [[ "$ssid" == "$cur" ]] && { note "Already connected to $ssid."; exit 0; }
+            if enterprise "$sec"; then
+                # WPA Enterprise needs a username / certificate: NetworkManager's own screen asks for those
+                note "$ssid needs a username and certificate (802.1X). For eduroam, waterbear-eduroam sets it up."
+                exec kitty --title "Wi-Fi: $ssid" nmtui-connect "$ssid"
+            fi
+            local out
+            if ! secured "$sec" || known "$ssid"; then   # open, or saved before: no password to ask for
+                note "Connecting to $ssid…"
+                if out=$(connect "$ssid"); then note "Connected to $ssid."; exit 0; fi
+                secured "$sec" || { note "Couldn't connect to $ssid. ${out##*$'\n'}"; exit 1; }
+            fi
+            # Not saved yet, or the saved password is wrong: ask for it
+            WIFI_PASSWORD=$(ask "password for $ssid" -password) || exit 0
+            [[ -n "$WIFI_PASSWORD" ]] || exit 0
+            export WIFI_PASSWORD
+            if out=$(connect "$ssid"); then note "Connected to $ssid."; else note "Couldn't connect to $ssid (wrong password?)."; fi ;;
+    esac
+}
+
+case "${1:-}" in
+    "")          rofi_picker ;;
+    check)       check ;;
+    list)        check > /dev/null && list "${2:-auto}" ;;
+    current)     current ;;
+    radio)       [[ "$(nmcli radio wifi 2> /dev/null)" == enabled ]] && echo on || echo off ;;
+    on)          nmcli radio wifi on ;;
+    off)         nmcli radio wifi off ;;
+    disconnect)  dev=$(wifi_dev); [[ -n "$dev" ]] && nmcli device disconnect "$dev" ;;
+    known)       known "$2" ;;
+    connect)     connect "$2" ;;
+    *)           sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

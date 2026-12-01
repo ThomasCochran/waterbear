@@ -44,7 +44,11 @@
   "network": {
     "format-wifi": "wlan:{essid}",
     "format-ethernet": "eth:up",
-    "format-disconnected": "net:down"
+    "format-disconnected": "net:down",
+    "tooltip-format-wifi": "{essid} ({signalStrength}%) · click to change network",
+    "tooltip-format-ethernet": "{ifname} · click for Wi-Fi",
+    "tooltip-format-disconnected": "not connected (click to pick a network)",
+    "on-click": "~/.local/bin/waterbear-wifi"
   },
   "wireplumber": {
     "format": "vol:{volume}%",

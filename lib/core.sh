@@ -67,6 +67,7 @@ state_load() {
     if [[ -z "$DESKTOP" ]]; then   # installs from before this setting existed: the desktop is there if its configs are
         if grep -qs 'Waterbear' "$HOME/.config/hypr/binds.lua"; then DESKTOP=yes; else DESKTOP=no; fi
     fi
+    [[ "$SCHEME" == slate && ! -f "$WB_USER_SCHEMES/slate" ]] && SCHEME=normal   # Slate was renamed Normal
     scheme_file "$SCHEME" > /dev/null || SCHEME=abyss   # a deleted custom theme
     return 0
 }

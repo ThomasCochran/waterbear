@@ -63,8 +63,10 @@
     "format-wifi": "󰖩",
     "format-ethernet": "󰈀",
     "format-disconnected": "󰖪",
-    "tooltip-format-wifi": "{essid} ({signalStrength}%)",
-    "tooltip-format-ethernet": "{ifname}"
+    "tooltip-format-wifi": "{essid} ({signalStrength}%) · click to change network",
+    "tooltip-format-ethernet": "{ifname}",
+    "tooltip-format-disconnected": "not connected (click to pick a network)",
+    "on-click": "~/.local/bin/waterbear-wifi"
   },
   "wireplumber": {
     "format": "󰕾  {volume}",

@@ -17,7 +17,7 @@ Named after the tardigrade (a.k.a. waterbear): tiny, and nearly impossible to ki
 | | |
 |---|---|
 | **Name** | Waterbear |
-| **Version** | 1.4.2 |
+| **Version** | 1.4.3 |
 | **Author** | Thomas Cochran ([@ThomasCochran](https://github.com/ThomasCochran)) |
 | **Repository** | https://github.com/ThomasCochran/waterbear |
 | **Platform** | Arch Linux + Hyprland |
@@ -122,7 +122,7 @@ In checklists, **Space**, **x** or **Tab** ticks a box and **→** / Enter is do
 | **Look & feel** | theme · dark mode · background · bar · prompt · shell |
 | **Install** | apps by category (Browsers, Editors, Dev tools, AI tools, Terminal, Media & creative, Office, Sharing, Gaming, Extras) · bundles (Programmer, Work PC, Gamer) · web apps · search any package (official repos, or the AUR) · remove packages |
 | **Keyboard** | keybind set (Waterbear, **Omarchy** or Hyprland stock) · every shortcut · the menu shortcut on/off |
-| **System** | snapshots · firewall · screensaver & lock · monitors · Snapper / yay |
+| **System** | snapshots · firewall · screensaver & lock · monitors · network (Wi-Fi) · Snapper / yay |
 | **Update** | update now · auto-update |
 
 Apps you already have show **✓ installed** and come pre-ticked, so you're never asked to install
@@ -132,8 +132,8 @@ you say yes.
 
 ### Themes
 
-- **Built-in schemes:** Abyss, Dusk, Ember, Hearth, Matrix, Nebula, Neon, Noir (pick its accent color), Slate, Tapestry.
-  Dusk and Slate are the calm ones: a plain shadow instead of the neon glow around windows
+- **Built-in schemes:** Abyss, Dusk, Ember, Hearth, Matrix, Nebula, Neon, Noir (pick its accent color), Normal, Tapestry.
+  Normal is the plain one: neutral gray with standard terminal colors. Dusk and Normal are the calm ones: a plain shadow instead of the neon glow around windows
 - **From a picture** (like Aether): pick any image and Waterbear makes a theme in its colors: background,
   accents and all 16 terminal colors. Then **save it to your themes** under a name, or **just try it**
   (save it later). It also asks if you want the picture as your background; you can say no
@@ -173,6 +173,7 @@ waterbear shell fish      # bash | fish: the shell your terminals open
 waterbear apps            # install apps, web apps, search any package
 waterbear bundle gamer    # a set of apps at once: programmer | work | gamer (untick what you don't want)
 waterbear monitors        # monitor order (left → right) and which workspaces go on which
+waterbear wifi            # pick a Wi-Fi network (or click the network icon on the bar)
 waterbear update          # snapshot → system update → newest Waterbear → refresh configs
 waterbear autoupdate ask  # off | ask | auto: check GitHub for a newer Waterbear (login + every 3 h)
 waterbear autoupdate      # check now and show the result
@@ -233,6 +234,8 @@ If files in `~/.local/share/waterbear` were changed by hand, the update offers t
 - **Web apps:** tick common ones (YouTube, Gmail, Calendar, WhatsApp…), turn your bookmarks into apps (export
   them as an HTML file and drag it onto the menu), or add any website. Each gets its own window and launcher
   entry (opens in a Chromium-based browser if you have one, otherwise Firefox)
+- **Wi-Fi picker:** click the network icon on any bar (or System → Network) to switch networks, join a new
+  one, a hidden one, or turn Wi-Fi off (NetworkManager)
 - Dark mode (optional), clipboard history, screenshots, night light, dropdown terminal
 
 ## Your own changes
@@ -284,7 +287,7 @@ To let people pick the accent (like Noir), also set `ACCENTS="name:hex ..."` and
 The picked color replaces accent 2. `ACCENT_SLOTS="C1:0 C9:25"` makes terminal colors follow it too
 (slot:percent lighter), so the scheme doesn't keep its default accent anywhere.
 
-`GLOW=soft` gives windows a plain dark shadow instead of the neon halo in the accent color (like Slate and Dusk).
+`GLOW=soft` gives windows a plain dark shadow instead of the neon halo in the accent color (like Normal and Dusk).
 
 ## License
 
