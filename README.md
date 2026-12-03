@@ -17,7 +17,7 @@ Named after the tardigrade (a.k.a. waterbear): tiny, and nearly impossible to ki
 | | |
 |---|---|
 | **Name** | Waterbear |
-| **Version** | 1.4.3 |
+| **Version** | 1.4.4 |
 | **Author** | Thomas Cochran ([@ThomasCochran](https://github.com/ThomasCochran)) |
 | **Repository** | https://github.com/ThomasCochran/waterbear |
 | **Platform** | Arch Linux + Hyprland |
@@ -123,7 +123,7 @@ In checklists, **Space**, **x** or **Tab** ticks a box and **→** / Enter is do
 | **Install** | apps by category (Browsers, Editors, Dev tools, AI tools, Terminal, Media & creative, Office, Sharing, Gaming, Extras) · bundles (Programmer, Work PC, Gamer) · web apps · search any package (official repos, or the AUR) · remove packages |
 | **Keyboard** | keybind set (Waterbear, **Omarchy** or Hyprland stock) · every shortcut · the menu shortcut on/off |
 | **System** | snapshots · firewall · screensaver & lock · monitors · network (Wi-Fi) · Snapper / yay |
-| **Update** | update now · auto-update |
+| **Update** | update system · update Waterbear |
 
 Apps you already have show **✓ installed** and come pre-ticked, so you're never asked to install
 something twice. **Bundles** tick a whole set at once (Programmer, Work PC, Gamer); untick anything you
@@ -174,9 +174,8 @@ waterbear apps            # install apps, web apps, search any package
 waterbear bundle gamer    # a set of apps at once: programmer | work | gamer (untick what you don't want)
 waterbear monitors        # monitor order (left → right) and which workspaces go on which
 waterbear wifi            # pick a Wi-Fi network (or click the network icon on the bar)
-waterbear update          # snapshot → system update → newest Waterbear → refresh configs
-waterbear autoupdate ask  # off | ask | auto: check GitHub for a newer Waterbear (login + every 3 h)
-waterbear autoupdate      # check now and show the result
+waterbear update          # update system: snapshot → pacman -Syu + AUR → newest Waterbear → refresh configs
+waterbear update waterbear  # update only Waterbear, if GitHub has a newer version (no password needed)
 waterbear snapshot        # take a snapshot now
 waterbear apply           # rewrite all configs from your saved settings
 waterbear shortcuts       # list every keyboard shortcut
@@ -193,16 +192,11 @@ it's skipped after a few seconds instead of holding up the update.
 If an update fails, it says so at the end in a red **UPDATE FAILED** box (and a desktop notification)
 with what went wrong and how to fix it. The last update's result is saved in `~/.cache/waterbear/last-update.log`.
 
-**Auto-update** (menu → Update → Auto-update) checks GitHub when you log in, then every 3 hours while
-you stay logged in:
-- **ask** (default): if there's a newer Waterbear, a notification offers **Update now**, which runs the full update in a terminal
-- **auto**: installs the new Waterbear by itself and tells you. System packages still need your password, so
-  they stay with the manual Update. If the install folder has hand-made changes, it asks instead
-- **off**: never checks
+There are two buttons under **Update** in the menu:
+- **Update system**: snapshot, then all system packages (`pacman -Syu`, plus AUR apps with yay), then the newest Waterbear, then refreshes configs
+- **Update Waterbear**: checks GitHub and, if there's a newer Waterbear, installs it and refreshes configs. Nothing else is touched
 
-Every check is written to `~/.cache/waterbear/autoupdate.log` (up to date, no internet, offered, updated,
-failed). **Update → Check now** checks right away and shows the last few results; so does running
-`waterbear autoupdate` in a terminal.
+Waterbear never updates by itself.
 If files in `~/.local/share/waterbear` were changed by hand, the update offers to set them aside
 (`git stash`) first, since they'd block it.
 

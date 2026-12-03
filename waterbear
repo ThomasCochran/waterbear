@@ -14,8 +14,8 @@
 #   waterbear bundle NAME     install a set of apps at once: programmer | work | gamer (you can untick any)
 #   waterbear monitors        monitor order (left → right) and which workspaces go on which
 #   waterbear wifi            pick a Wi-Fi network (same as clicking the network icon on the bar)
-#   waterbear update          snapshot, update the system and Waterbear, refresh configs
-#   waterbear autoupdate [off|ask|auto]  no argument = check now (also runs at login, then every 3 hours)
+#   waterbear update          update the system: snapshot, system packages (pacman -Syu, AUR), Waterbear, refresh configs
+#   waterbear update waterbear  update only Waterbear, if GitHub has a newer version (no password needed)
 #   waterbear snapshot [DESC] take a snapshot now
 #   waterbear apply           rewrite all configs from your saved settings
 #   waterbear shortcuts       list every keyboard shortcut (also: Super+H, or Super+K with Omarchy keys)
@@ -28,7 +28,7 @@
 #   --scheme NAME   --accent COLOR (Noir: white red orange yellow blue green purple pink)
 #   --wallpaper solid|grid|orbit|logo|cmatrix|cava   --bar NAME   --prompt minimal|info|hacker|off
 #   --shell bash|fish     --keybinds waterbear|omarchy|default     --light (light mode)
-#   --apps "btop nvim ..."      --steam      --yay      --auto-update off|ask|auto
+#   --apps "btop nvim ..."      --steam      --yay
 #   --login-screen  --greeter  --text-login   --no-snapper   --no-firewall   --delete-old
 set -euo pipefail
 
@@ -419,13 +419,6 @@ st_fw_ports() {
     FW_PORTS="$v"
 }
 
-pick_autoupdate() {
-    ui_pick "Auto-update  (checks GitHub for a newer Waterbear each time you log in)" "$AUTO_UPDATE" \
-        "ask   a notification with an Update now button (full update: snapshot · system · Waterbear)::ask" \
-        "auto  install the new Waterbear by itself, then tell you (system packages stay manual: they need your password)::auto" \
-        "off   never check; update from this menu yourself::off"
-}
-
 pick_idle()     { ui_steps st_idle_preset st_idle_custom st_saver st_saver_battery; }
 pick_firewall() { ui_steps st_fw_on st_fw_ports; }
 
@@ -572,7 +565,6 @@ setup_summary() {
         "  Keybinds    $KEYBINDS$([[ $MENU_KEY == yes ]] && echo " · Super+Alt+Space opens this menu")" \
         "  System      snapper: $SNAPPER (weekly: $SNAPPER_WEEKLY) · firewall: $fw · yay: $YAY" \
         "  Screensaver $SAVER · $IDLE_SAVER/$IDLE_LOCK/$IDLE_OFF/$IDLE_SUSPEND min" \
-        "  Updates     auto-update: $AUTO_UPDATE" \
         "  Login       $(login_label)"
 }
 
@@ -673,7 +665,7 @@ cmd_setup() {
     local steam=false
     SETUP_APPS=""
     while [[ $# -gt 0 ]]; do
-        case "$1" in --scheme|--accent|--wallpaper|--bar|--prompt|--shell|--keybinds|--apps|--auto-update)
+        case "$1" in --scheme|--accent|--wallpaper|--bar|--prompt|--shell|--keybinds|--apps)
             [[ $# -ge 2 && "$2" != --* ]] || die "$1 needs a value after it (see: waterbear help)" ;;
         esac
         case "$1" in
@@ -695,7 +687,6 @@ cmd_setup() {
             --no-snapper)   SNAPPER=no; SNAPPER_WEEKLY=no ;;
             --no-firewall)  FIREWALL=no ;;
             --delete-old)   OLD_CONFIGS=delete ;;
-            --auto-update)  AUTO_UPDATE="$2"; shift ;;
             --no-shortcut)  MENU_KEY=no ;;
             *) die "Unknown option: $1 (see: waterbear help)" ;;
         esac
@@ -716,7 +707,6 @@ cmd_setup() {
     [[ "$PROMPT" =~ ^(minimal|info|hacker|off)$ ]] || die "Unknown prompt '$PROMPT'."
     [[ "$USER_SHELL" =~ ^(bash|fish)$ ]] || die "Unknown shell '$USER_SHELL' (bash or fish)."
     [[ "$KEYBINDS" =~ ^(waterbear|omarchy|default)$ ]] || die "Unknown keybinds '$KEYBINDS' (waterbear, omarchy or default)."
-    [[ "$AUTO_UPDATE" =~ ^(off|ask|auto)$ ]] || die "Unknown auto-update '$AUTO_UPDATE' (off, ask or auto)."
     if $INTERACTIVE; then
         scheme_load "$SCHEME"; ui_colors
         desktop_install
@@ -738,7 +728,6 @@ lbl_shell()  { echo "Shell        $USER_SHELL"; }
 lbl_idle()   { echo "Screensaver  $SAVER · lock after ${IDLE_LOCK} min"; }
 lbl_fw()     { echo "Firewall     $([[ $FIREWALL == yes ]] && echo "on · open: ${FW_PORTS:-nothing}" || echo off)"; }
 lbl_login()  { echo "Login        $(login_label)"; }
-lbl_auto()   { echo "Auto-update  $AUTO_UPDATE · checks GitHub at login and every 3 hours"; }
 lbl_system() { echo "Snapper/yay  snapper: $SNAPPER · weekly snapshot: $SNAPPER_WEEKLY · yay: $YAY"; }
 
 menu_desktop() {
@@ -904,22 +893,15 @@ menu_update() {
         ui_title "Update"
         local c
         c=$(ui_pick "Update" "$last" \
-            "Update now   snapshot · system packages · Waterbear (you have $WB_VERSION)::update" \
-            "$(lbl_auto)::auto" \
-            "Check now    and see the last checks (~/.cache/waterbear/autoupdate.log)::check") || return 0
+            "Update system      snapshot · system packages (pacman -Syu, AUR) · Waterbear::system" \
+            "Update Waterbear   only Waterbear, if there's a newer version (you have $WB_VERSION)::waterbear") || return 0
         last="$c"
         case "$c" in
-            update) waterbear_update || true; ui_pause
-                    exec "$WB_HOME/waterbear" menu ;;   # reopen with the (possibly new) version
-            auto)   local au; au=$(pick_autoupdate) || continue; AUTO_UPDATE="$au"; state_save
-                    ok "Auto-update: $AUTO_UPDATE (checks at login and every 3 hours)"; ui_pause ;;
-            check)  ui_title "Update check"
-                    local rc=0; AU_VERBOSE=true; autoupdate_once 1 || rc=$?
-                    echo; info "Last checks:"; tail -n 8 "$WB_AUTO_LOG" 2> /dev/null | sed 's/^/      /'
-                    ui_pause
-                    (( rc == 3 )) && exec "$WB_HOME/waterbear" menu   # reopen with the new version
-                    ;;
+            system)    waterbear_update || true ;;
+            waterbear) waterbear_update_self || true ;;
         esac
+        ui_pause
+        exec "$WB_HOME/waterbear" menu   # reopen with the (possibly new) version
     done
 }
 
@@ -1016,11 +998,12 @@ case "${1:-menu}" in
     bundle)   state_load; $INTERACTIVE || die "This needs gum and a terminal."; scheme_load "$SCHEME"; ui_colors
               [[ -n "${2:-}" ]] || die "Use: waterbear bundle programmer|work|gamer"
               if apps_bundle "$2"; then state_save; apply_quiet > /dev/null; fi ;;
-    update)   state_load; waterbear_update ;;
-    autoupdate) case "${2:-}" in
-                    off|ask|auto) state_load; AUTO_UPDATE="$2"; state_save; ok "Auto-update: $AUTO_UPDATE" ;;
-                    *)            cmd_autoupdate "${2:-}" ;;
-                esac ;;
+    update)   state_load
+              case "${2:-}" in
+                  "")        waterbear_update ;;
+                  waterbear) waterbear_update_self ;;
+                  *)         die "Use: waterbear update  (the whole system)  or  waterbear update waterbear  (only Waterbear)" ;;
+              esac ;;
     monitors) cmd_monitors ;;
     wifi|network) state_load; $INTERACTIVE || die "This needs gum and a terminal."; scheme_load "$SCHEME"; ui_colors; wifi_menu ;;
     snapshot) state_load; snapshot_now "${2:-manual-$(date +%F)}" ;;

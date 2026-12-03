@@ -555,8 +555,8 @@ reload_desktop() {
         rd 5 gsettings set org.gnome.desktop.interface icon-theme "${T_ICONS:-Adwaita}"
     fi
     # Thunar keeps its old icons and colors until it restarts, and quitting it closes its windows. So:
-    # only when the look really changed, and never from the background auto-update (you didn't ask for it then).
-    if [[ "${WB_LOOK_CHANGED:-true}" == true && -z "${WB_BACKGROUND:-}" ]] && pgrep -x thunar > /dev/null; then
+    # only when the look really changed.
+    if [[ "${WB_LOOK_CHANGED:-true}" == true ]] && pgrep -x thunar > /dev/null; then
         rd 5 thunar -q
     fi
     return 0

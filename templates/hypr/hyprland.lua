@@ -31,7 +31,6 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
     hl.exec_cmd("test -x ~/.local/bin/waterbear-weekly-snapshot && ~/.local/bin/waterbear-weekly-snapshot")  -- weekly snapshot (if enabled)
-    hl.exec_cmd("~/.local/bin/waterbear autoupdate")               -- check GitHub for a newer Waterbear (menu → Auto-update)
     hl.exec_cmd("kitty")                                    -- open a terminal on login (shows fastfetch, like every new one)
 end)
 

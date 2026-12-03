@@ -5,7 +5,7 @@ WB_HOME="${WATERBEAR_HOME:-$HOME/.local/share/waterbear}"
 WB_CONF="$HOME/.config/waterbear"
 WB_STATE="$WB_CONF/state.conf"
 WB_REPO_URL="https://github.com/ThomasCochran/waterbear.git"
-WB_RAW_URL="https://raw.githubusercontent.com/ThomasCochran/waterbear/main"   # for the login version check
+WB_RAW_URL="https://raw.githubusercontent.com/ThomasCochran/waterbear/main"   # for the "Update Waterbear" version check
 WB_BIN="$HOME/.local/bin"
 WB_VERSION="$(cat "$WB_HOME/VERSION" 2> /dev/null || echo unknown)"
 
@@ -24,7 +24,7 @@ die()  { printf '%s xx%s %s\n' "$c_red" "$c_off" "$1" >&2; exit 1; }
 # Saved settings (~/.config/waterbear/state.conf)
 # ---------------------------------------------------------------------------
 STATE_KEYS=(DESKTOP MENU_KEY DARK_MODE SCHEME ACCENT WALLPAPER WALL_IMAGE LIVE_ON_BATTERY LOCK_BG BAR KEYBINDS PROMPT USER_SHELL SAVER SAVER_ON_BATTERY
-            IDLE_PRESET IDLE_SAVER IDLE_LOCK IDLE_OFF IDLE_SUSPEND LOGIN SNAPPER SNAPPER_WEEKLY FIREWALL FW_PORTS FW_TAGGED YAY APPS MONITORS MON_WS MON_WALL AUTO_UPDATE SEARCH
+            IDLE_PRESET IDLE_SAVER IDLE_LOCK IDLE_OFF IDLE_SUSPEND LOGIN SNAPPER SNAPPER_WEEKLY FIREWALL FW_PORTS FW_TAGGED YAY APPS MONITORS MON_WS MON_WALL SEARCH
             SEE_FOCUSED SEE_UNFOCUSED SEE_TERM_FOCUSED SEE_TERM_UNFOCUSED)
 
 state_defaults() {
@@ -41,7 +41,6 @@ state_defaults() {
     LOGIN=text; SNAPPER=yes; SNAPPER_WEEKLY=yes
     FIREWALL=yes; FW_PORTS=""; YAY=no; APPS=""   # nothing open by default (SSH is a tick in System → Firewall)
     FW_TAGGED=""    # yes once Waterbear's firewall rules carry its "waterbear" comment (so only those get replaced)
-    AUTO_UPDATE=ask   # off | ask (notify at login when GitHub has a newer version) | auto (install it at login)
     MONITORS=""; MON_WS=""   # empty = Hyprland places monitors and workspaces itself
     MON_WALL=""              # monitors with a background of their own (see lib/monitors.sh)
 }
