@@ -30,7 +30,7 @@ APP_CATALOG=(
  "virtualbox|Dev tools|VirtualBox (virtual machines)|virtualbox virtualbox-host-dkms|hook"
  "claude|AI tools|Claude Code (Anthropic's coding agent in the terminal)|claude-code|aur"
  "opencode|AI tools|OpenCode (open-source coding agent, works with many AI providers)|opencode/opencode-bin|"
- "gemini|AI tools|Gemini CLI (Google)|gemini-cli|"
+ "agy|AI tools|Antigravity CLI (agy · Google's coding agent in the terminal)|antigravity-cli|aur"
  "codex|AI tools|Codex CLI (OpenAI)|openai-codex|"
  "btop|Terminal|btop (system monitor)|btop|"
  "htop|Terminal|htop (classic monitor)|htop|"
@@ -48,6 +48,7 @@ APP_CATALOG=(
  "officefonts|Office & notes|Office fonts + spell-check (Word / PowerPoint files keep their layout)|ttf-liberation ttf-carlito ttf-caladea ttf-dejavu hunspell hunspell-en_us|"
  "obsidian|Office & notes|Obsidian (notes)|obsidian|"
  "localsend|Sharing|LocalSend (send files between your phone and computer)|localsend/localsend-bin|hook"
+ "usb|Sharing|USB drives + phones (plug in a USB stick and it shows up in Thunar)|gvfs gvfs-mtp udisks2 polkit thunar hyprpolkitagent|hook"
  "kdeconnect|Sharing|KDE Connect (phone integration · open its ports in System → Firewall)|kdeconnect|"
  "steam|Gaming|Steam + GPU drivers + Proton-GE + GameMode + MangoHud||none hook"
  "lutris|Gaming|Lutris (GOG, Battle.net, emulators… + GPU drivers)|lutris|hook"
@@ -66,9 +67,9 @@ app_field() {  # app_field ID N  (1=id 2=section 3=label 4=packages 5=flags)
 
 # Bundles: a few apps picked together. id|name|app ids. A bundle only ever adds apps.
 APP_BUNDLES=(
- "programmer|Programmer|nvim vscode python node rust go docker lazygit ghcli ssh powertools tmux btop claude"
- "work|Work PC|firefox libreoffice officefonts obsidian localsend signal"
- "gamer|Gamer|steam lutris heroic prism discord obs"
+ "programmer|Programmer|nvim vscode python node rust go docker lazygit ghcli ssh powertools tmux btop claude usb"
+ "work|Work PC|firefox libreoffice officefonts obsidian localsend signal usb"
+ "gamer|Gamer|steam lutris heroic prism discord obs usb"
 )
 bundle_field() {  # bundle_field ID N  (1=id 2=name 3=apps)
     local b; for b in "${APP_BUNDLES[@]}"; do
@@ -334,6 +335,13 @@ game_drivers() {  # multilib + GPU drivers + GameMode/MangoHud, once (Steam's se
 }
 app_hook_lutris() { game_drivers; }
 app_hook_heroic() { game_drivers; }
+
+app_hook_usb() {
+    # udisks2 starts on demand; the polkit agent is what asks for your password when something needs it
+    systemctl --user start hyprpolkitagent 2> /dev/null || true
+    pgrep -x thunar > /dev/null && thunar -q 2> /dev/null   # Thunar picks up gvfs on its next start
+    info "Plug in a USB drive or phone: it shows up in Thunar's side bar. Click it to open it, ⏏ to eject."
+}
 
 app_hook_rust() {
     rustup default stable || warn "Run 'rustup default stable' yourself to finish setting up Rust."

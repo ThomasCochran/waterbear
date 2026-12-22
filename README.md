@@ -17,7 +17,7 @@ Named after the tardigrade (a.k.a. waterbear): tiny, and nearly impossible to ki
 | | |
 |---|---|
 | **Name** | Waterbear |
-| **Version** | 1.4.4 |
+| **Version** | 1.4.5 |
 | **Author** | Thomas Cochran ([@ThomasCochran](https://github.com/ThomasCochran)) |
 | **Repository** | https://github.com/ThomasCochran/waterbear |
 | **Platform** | Arch Linux + Hyprland |
@@ -221,10 +221,10 @@ If files in `~/.local/share/waterbear` were changed by hand, the update offers t
 - **Apps by category:** Firefox, Chromium, Brave, Zen, Tor Browser, DuckDuckGo (a web app, Super+S search, and
   browsers that start on DuckDuckGo) · Neovim + LazyVim, VS Code, Zed, Helix · Python, Node.js, Rust, Go, Java,
   C/C++, Zig, Docker, lazygit, lazydocker, GitHub CLI, SSH client + key, VirtualBox · Claude Code, OpenCode,
-  Gemini CLI, Codex CLI · btop, power tools, yazi, tmux · Discord, Signal, Spotify, mpv, GIMP, OBS ·
-  LibreOffice (+ Office-compatible fonts and spell-check), Obsidian · LocalSend, KDE Connect · Steam (+ GPU
-  drivers, Proton-GE, GameMode, MangoHud), Lutris, Heroic, Prism Launcher · and anything else from the repos
-  or the AUR through package search
+  Antigravity CLI (agy), Codex CLI · btop, power tools, yazi, tmux · Discord, Signal, Spotify, mpv, GIMP, OBS ·
+  LibreOffice (+ Office-compatible fonts and spell-check), Obsidian · USB drives + phones in Thunar,
+  LocalSend, KDE Connect · Steam (+ GPU drivers, Proton-GE, GameMode, MangoHud), Lutris, Heroic, Prism
+  Launcher · and anything else from the repos or the AUR through package search
 - **Web apps:** tick common ones (YouTube, Gmail, Calendar, WhatsApp…), turn your bookmarks into apps (export
   them as an HTML file and drag it onto the menu), or add any website. Each gets its own window and launcher
   entry (opens in a Chromium-based browser if you have one, otherwise Firefox)
