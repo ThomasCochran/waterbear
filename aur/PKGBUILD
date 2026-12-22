@@ -5,7 +5,7 @@
 # (The PKGBUILD one folder up is the local one: it builds from the files in your clone.)
 
 pkgname=waterbear
-pkgver=1.4.1
+pkgver=1.4.5
 pkgrel=1
 pkgdesc="An Arch + Hyprland setup: themed, keyboard-driven desktop with switchable color schemes and snapshots"
 arch=('any')
@@ -18,7 +18,7 @@ optdepends=(
     'snapper: btrfs snapshots (installed by `waterbear setup`)'
 )
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('d7a76d09bbfdccaa4ad28b59e330e9333172e19a93b77e0769017c1b32814802')
 
 package() {
     cd "$srcdir/$pkgname-$pkgver"
