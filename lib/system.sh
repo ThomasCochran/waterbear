@@ -284,11 +284,12 @@ browser_policies_apply() {
 # ---------------------------------------------------------------------------
 # Screensaver & lock timing
 # ---------------------------------------------------------------------------
-idle_preset() {  # idle_preset short|normal|long  -> sets IDLE_* (saver lock off suspend, minutes)
+idle_preset() {  # idle_preset short|normal|long|never  -> sets IDLE_* (saver lock off suspend, minutes)
     case "$1" in
         short)  IDLE_SAVER=2; IDLE_LOCK=3;  IDLE_OFF=5;  IDLE_SUSPEND=15 ;;
         normal) IDLE_SAVER=4; IDLE_LOCK=5;  IDLE_OFF=7;  IDLE_SUSPEND=20 ;;
         long)   IDLE_SAVER=9; IDLE_LOCK=10; IDLE_OFF=15; IDLE_SUSPEND=30 ;;
+        never)  IDLE_SAVER=0; IDLE_LOCK=0;  IDLE_OFF=0;  IDLE_SUSPEND=0 ;;
     esac
     IDLE_PRESET="$1"
 }

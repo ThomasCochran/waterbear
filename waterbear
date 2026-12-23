@@ -365,46 +365,110 @@ st_idle_preset() {
         "short    2 / 3 / 5 / 15::short" \
         "normal   4 / 5 / 7 / 20::normal" \
         "long     9 / 10 / 15 / 30::long" \
-        "custom   type your own::custom") || return 1
-    if [[ "$p" == custom ]]; then IDLE_PRESET=custom; else idle_preset "$p"; fi
+        "never    0 / 0 / 0 / 0  (never lock, turn off screen or sleep)::never" \
+        "custom   type your own (0 = never for any step)::custom") || return 1
+    if [[ "$p" == custom ]]; then
+        IDLE_PRESET=custom
+        if [[ "$SAVER" == off ]]; then IDLE_SAVER=0; fi
+    else
+        idle_preset "$p"
+    fi
 }
 
-st_idle_custom() {
-    [[ "$IDLE_PRESET" == custom ]] || return 2
-    local s l o z v bad
+ask_idle_min() {  # ask_idle_min HEADER DEFAULT MIN ERR_MSG -> prints 0 or >= MIN
+    local hdr="$1" def="$2" min="$3" err="$4" v
+    if (( def > 0 && def < min )); then def=$min; fi
     while true; do
-        s=$(ui_input "Screensaver after (minutes, must be less than lock)" "$IDLE_SAVER") || return 1
-        l=$(ui_input "Lock after (minutes)" "$IDLE_LOCK") || return 1
-        o=$(ui_input "Screen off after (minutes, not before the lock)" "$IDLE_OFF") || return 1
-        z=$(ui_input "Sleep after (minutes, 0 = never)" "$IDLE_SUSPEND") || return 1
-        bad=""
-        for v in "$s" "$l" "$o" "$z"; do [[ "$v" =~ ^[0-9]+$ ]] || bad="'$v' isn't a number."; done
-        if [[ -z "$bad" ]]; then
-            s=$((10#$s)); l=$((10#$l)); o=$((10#$o)); z=$((10#$z))   # 10#: "08" is eight, not a broken octal number
-            if (( l < 1 )); then bad="Lock after has to be at least 1 minute."
-            elif (( s >= l )); then bad="The screensaver ($s min) has to start before the lock ($l min). For no screensaver, pick 'off' in the next step."
-            elif (( o < l )); then bad="The screen can't turn off ($o min) before the lock ($l min)."
-            elif (( z > 0 && z < l )); then bad="Sleep ($z min) can't come before the lock ($l min). Use 0 for never."
-            fi
+        v=$(ui_input "$hdr" "$def") || return 1
+        v="${v// /}"
+        if [[ ! "$v" =~ ^[0-9]+$ ]]; then
+            warn "'$v' isn't a number." >&2
+            continue
         fi
-        [[ -z "$bad" ]] && break
-        warn "$bad Try again."; ui_pause
+        v=$((10#$v))   # 10#: "08" is eight, not a broken octal number
+        if (( v > 0 && v < min )); then
+            warn "$err" >&2
+            continue
+        fi
+        echo "$v"
+        return 0
     done
-    IDLE_SAVER="$s"; IDLE_LOCK="$l"; IDLE_OFF="$o"; IDLE_SUSPEND="$z"
+}
+
+st_idle_saver() {
+    [[ "$IDLE_PRESET" == custom ]] || return 2
+    local v
+    v=$(ask_idle_min "1/4  Screensaver after (minutes, 0 = never)" "$IDLE_SAVER" 1 "") || return 1
+    IDLE_SAVER="$v"
+}
+
+st_idle_lock() {
+    [[ "$IDLE_PRESET" == custom ]] || return 2
+    local v min=1 hdr="2/4  Lock after (minutes, 0 = never)" err=""
+    if (( IDLE_SAVER > 0 )); then
+        min=$((IDLE_SAVER + 1))
+        hdr="2/4  Lock after (minutes, at least $min, or 0 = never)"
+        err="Lock has to come after the screensaver ($IDLE_SAVER min). Use 0 for never."
+    fi
+    v=$(ask_idle_min "$hdr" "$IDLE_LOCK" "$min" "$err") || return 1
+    IDLE_LOCK="$v"
+}
+
+st_idle_off() {
+    [[ "$IDLE_PRESET" == custom ]] || return 2
+    local v min=1 hdr="3/4  Screen off after (minutes, 0 = never)" err=""
+    if (( IDLE_LOCK > 0 )); then
+        min=$IDLE_LOCK
+        hdr="3/4  Screen off after (minutes, at least $min, or 0 = never)"
+        err="Screen off can't come before the lock ($IDLE_LOCK min). Use 0 for never."
+    elif (( IDLE_SAVER > 0 )); then
+        min=$((IDLE_SAVER + 1))
+        hdr="3/4  Screen off after (minutes, at least $min, or 0 = never)"
+        err="Screen off has to come after the screensaver ($IDLE_SAVER min). Use 0 for never."
+    fi
+    v=$(ask_idle_min "$hdr" "$IDLE_OFF" "$min" "$err") || return 1
+    IDLE_OFF="$v"
+}
+
+st_idle_suspend() {
+    [[ "$IDLE_PRESET" == custom ]] || return 2
+    local v min=1 hdr="4/4  Sleep after (minutes, 0 = never)" err=""
+    if (( IDLE_OFF > 0 )); then
+        min=$IDLE_OFF
+        hdr="4/4  Sleep after (minutes, at least $min, or 0 = never)"
+        err="Sleep can't come before screen off ($IDLE_OFF min). Use 0 for never."
+    elif (( IDLE_LOCK > 0 )); then
+        min=$IDLE_LOCK
+        hdr="4/4  Sleep after (minutes, at least $min, or 0 = never)"
+        err="Sleep can't come before the lock ($IDLE_LOCK min). Use 0 for never."
+    elif (( IDLE_SAVER > 0 )); then
+        min=$((IDLE_SAVER + 1))
+        hdr="4/4  Sleep after (minutes, at least $min, or 0 = never)"
+        err="Sleep has to come after the screensaver ($IDLE_SAVER min). Use 0 for never."
+    fi
+    v=$(ask_idle_min "$hdr" "$IDLE_SUSPEND" "$min" "$err") || return 1
+    IDLE_SUSPEND="$v"
 }
 
 st_saver() {
-    local v
-    v=$(ui_pick "Screensaver" "$SAVER" \
+    if (( IDLE_SAVER == 0 )); then SAVER=off; return 2; fi
+    local v cur="$SAVER" off_lbl="off      no screensaver::off"
+    [[ "$cur" == off && "$IDLE_PRESET" == custom ]] && cur=cmatrix
+    (( IDLE_LOCK > 0 )) && off_lbl="off      no screensaver, just lock::off"
+    v=$(ui_pick "Screensaver" "$cur" \
         "cmatrix  Matrix rain::cmatrix" \
         "clock    big terminal clock::clock" \
-        "off      no screensaver, just lock::off") || return 1
+        "$off_lbl") || return 1
     SAVER="$v"
+    [[ "$v" == off && "$IDLE_PRESET" == custom ]] && IDLE_SAVER=0
+    return 0
 }
 
 st_saver_battery() {
-    [[ "$SAVER" != off ]] || return 2
-    local v; v=$(ui_yesno "Run the screensaver on battery too? (No = go straight to lock to save power)" "$SAVER_ON_BATTERY") || return 1
+    [[ "$SAVER" != off ]] && (( IDLE_SAVER > 0 )) || return 2
+    local q="Run the screensaver on battery too? (No = skip it on battery to save power)"
+    (( IDLE_LOCK > 0 )) && q="Run the screensaver on battery too? (No = go straight to lock to save power)"
+    local v; v=$(ui_yesno "$q" "$SAVER_ON_BATTERY") || return 1
     SAVER_ON_BATTERY="$v"
 }
 
@@ -419,8 +483,17 @@ st_fw_ports() {
     FW_PORTS="$v"
 }
 
-pick_idle()     { ui_steps st_idle_preset st_idle_custom st_saver st_saver_battery; }
+pick_idle()     { ui_steps st_idle_preset st_idle_saver st_idle_lock st_idle_off st_idle_suspend st_saver st_saver_battery; }
 pick_firewall() { ui_steps st_fw_on st_fw_ports; }
+
+idle_summary() {
+    local sv="$SAVER" lk=never of=never sl=never
+    if [[ "$sv" == off ]] || (( IDLE_SAVER == 0 )); then sv="off"; else sv="$sv ${IDLE_SAVER}m"; fi
+    (( IDLE_LOCK > 0 ))    && lk="${IDLE_LOCK}m"
+    (( IDLE_OFF > 0 ))     && of="${IDLE_OFF}m"
+    (( IDLE_SUSPEND > 0 )) && sl="${IDLE_SUSPEND}m"
+    echo "$sv · lock $lk · screen off $of · sleep $sl"
+}
 
 dark_set() {  # dark_set yes|no
     DARK_MODE="$1"; state_save
@@ -564,7 +637,7 @@ setup_summary() {
         "  Looks       $SCHEME${ACCENT:+ ($ACCENT)} · $([[ $DARK_MODE == yes ]] && echo dark || echo light) mode · $WALLPAPER background · $BAR bar · $PROMPT prompt · $USER_SHELL shell" \
         "  Keybinds    $KEYBINDS$([[ $MENU_KEY == yes ]] && echo " · Super+Alt+Space opens this menu")" \
         "  System      snapper: $SNAPPER (weekly: $SNAPPER_WEEKLY) · firewall: $fw · yay: $YAY" \
-        "  Screensaver $SAVER · $IDLE_SAVER/$IDLE_LOCK/$IDLE_OFF/$IDLE_SUSPEND min" \
+        "  Screensaver $(idle_summary)" \
         "  Login       $(login_label)"
 }
 
@@ -725,7 +798,7 @@ lbl_wall()   { echo "Background   $WALLPAPER$([[ $WALLPAPER == picture && -n $WA
 lbl_bar()    { echo "Status bar   $BAR"; }
 lbl_prompt() { echo "Prompt       $PROMPT"; }
 lbl_shell()  { echo "Shell        $USER_SHELL"; }
-lbl_idle()   { echo "Screensaver  $SAVER · lock after ${IDLE_LOCK} min"; }
+lbl_idle()   { echo "Screensaver  $(idle_summary)"; }
 lbl_fw()     { echo "Firewall     $([[ $FIREWALL == yes ]] && echo "on · open: ${FW_PORTS:-nothing}" || echo off)"; }
 lbl_login()  { echo "Login        $(login_label)"; }
 lbl_system() { echo "Snapper/yay  snapper: $SNAPPER · weekly snapshot: $SNAPPER_WEEKLY · yay: $YAY"; }
